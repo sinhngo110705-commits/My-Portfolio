@@ -7,10 +7,18 @@ import { onRequest as uploadAvatarHandler } from '../functions/api/user/upload-a
 import { onRequest as vAvatarHandler } from '../functions/api/user/v-avatar.js';
 import { onRequest as adminManageHandler } from '../functions/api/admin/manage.js';
 import { onRequest as smmHandler } from '../functions/api/smm.js';
+import { serveZonlas } from '../deploy/zonlastesting/worker.mjs';
+import { BASE_PATH as ZONLAS_PATH } from '../deploy/zonlastesting/public/site-path.mjs';
+
+export { ZonlasRuntime } from '../deploy/zonlastesting/worker.mjs';
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    if (url.pathname === ZONLAS_PATH || url.pathname.startsWith(ZONLAS_PATH + '/')) {
+      return serveZonlas(request, env);
+    }
 
     // 1. Handle CORS preflight
     if (request.method === "OPTIONS") {

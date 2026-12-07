@@ -13,7 +13,7 @@
   },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "echo \"Skipping build as styles are already precompiled\"",
+    "build": "npm ci --prefix deploy/zonlastesting --no-audit --no-fund && node deploy/zonlastesting/prepare-assets.mjs",
     "dev": "node server.js",
     "start": "node server.js"
   },
