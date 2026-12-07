@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F8F9FB">
+  <title>ZONLAS. — Hạ tầng Sự kiện Số B2B &amp; Triển lãm Tương tác</title>
+  <meta name="description" content="Zonlas Digital Event Infrastructure: Một hạ tầng cho toàn bộ hành trình sự kiện B2B &amp; đào tạo — Chuẩn bị, Vận hành Live Studio OS và Đo lường Tri thức AI.">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+  <link rel="stylesheet" href="./assets/css/tokens.css">
+  <link rel="stylesheet" href="./assets/css/portal-gate.css">
+  <link rel="stylesheet" href="./assets/css/shell-stage.css">
+  <link rel="stylesheet" href="./assets/css/zones-drawer.css">
+  <script defer src="./assets/js/data.js"></script>
+  <script defer src="./assets/js/state.js"></script>
+  <script defer src="./assets/js/audio-media.js"></script>
+  <script defer src="./assets/js/portal-gate.js"></script>
+  <script defer src="./assets/js/stage-studio.js"></script>
+  <script defer src="./assets/js/zones.js"></script>
+  <script defer src="./assets/js/drawer-support.js"></script>
+  <script defer src="./assets/js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#demo-home">Chuyển đến nội dung chính</a>
+
+  <!-- Global Live Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- VIEW 1: Event Portal (Light Editorial) -->
+  <section id="view-portal" class="view-section portal-view" aria-label="Cổng sự kiện Zonlas"></section>
+
+  <!-- VIEW 2: Event Landing, Ticket & Pre-join Gate (Light Editorial) -->
+  <section id="view-gate" class="view-section gate-view" aria-label="Cổng Check-in và Kiểm tra thiết bị" hidden></section>
+
+  <!-- VIEW 3: Virtual Event Venue Shell (Dark Studio OS) -->
+  <section id="view-venue" class="view-section venue-shell" data-brand-theme="crimson" aria-label="Không gian sự kiện trực tuyến Zonlas" hidden>
+    <header id="demo-bar" class="demo-bar" aria-label="Thanh điều phối mô phỏng Demo"></header>
+    <header id="venue-header" class="venue-header" aria-label="Thông tin sự kiện và điều hướng nhanh"></header>
+
+    <div id="venue-body" class="venue-body">
+      <nav id="zone-rail" class="zone-rail" aria-label="Điều hướng Sảnh và 6 phân khu sự kiện"></nav>
+
+      <main id="main-content" class="main-content" tabindex="-1">
+        <div id="zone-stage-mount" class="zone-stage-mount"></div>
+      </main>
+
+      <aside id="engagement-drawer" class="engagement-drawer" aria-label="Bảng tương tác đại biểu" hidden></aside>
+    </div>
+
+    <div id="mini-player-mount" class="mini-player-mount" aria-label="Trình phát thu nhỏ Sân khấu chính" hidden></div>
+    <div id="ai-support-mount" class="ai-support-mount" aria-label="Trợ lý hỗ trợ kỹ thuật AI"></div>
+  </section>
+
+  <!-- Shared Accessible Modal Dialog Root -->
+  <div id="modal-root" class="modal-root" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
+</body>
+</html>

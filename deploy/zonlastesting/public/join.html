@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F8F9FB">
+  <title>Đăng ký &amp; Tham gia sự kiện · ZONLAS.</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #111827;
+      --muted: #4B5563;
+      --paper: #F8F9FB;
+      --red: #B6112E;
+      --red-dark: #8d1026;
+      --line: #E5E7EB;
+      --surface: #FFFFFF;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 3px solid #a71131; outline-offset: 2px; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: clip;
+      background:
+        radial-gradient(ellipse at 86% 6%, rgba(182, 17, 46, 0.08) 0, transparent 50%),
+        var(--paper);
+      color: var(--ink);
+      font-family: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 20px;
+      border-bottom: 1px solid var(--line);
+      background: #ffffffeb;
+      backdrop-filter: blur(14px);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--ink);
+      font: 900 18px/1 "Arial Black", "Segoe UI", sans-serif;
+      letter-spacing: -.05em;
+      white-space: nowrap;
+    }
+    .brand span span { color: var(--red); }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .join-auth-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .auth-user-pill {
+      display: inline-flex;
+      align-items: center;
+      max-width: 150px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #fdece7;
+      color: var(--red-dark);
+      font-size: 12px;
+      font-weight: 750;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .auth-mini-btn {
+      min-height: 32px;
+      padding: 5px 10px;
+      border: 1px solid #d9b0ac;
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .auth-mini-btn:hover { border-color: var(--red); color: var(--red); }
+    .back-link {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+    .back-link:hover { color: var(--red); }
+
+    main {
+      display: grid;
+      place-items: start center;
+      padding: clamp(16px, 3vw, 28px) 16px 36px;
+      min-width: 0;
+    }
+    .join-card {
+      width: min(560px, 100%);
+      min-width: 0;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-top: 4px solid var(--red);
+      border-radius: 16px;
+      padding: clamp(18px, 2.6vw, 24px);
+      box-shadow: 0 18px 44px rgba(17, 24, 39, 0.08);
+      display: grid;
+      gap: 14px;
+    }
+
+    /* Room header */
+    .room-preview {
+      display: grid;
+      gap: 8px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      min-width: 0;
+    }
+    .code-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .code-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .code-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: #fdece7;
+      color: var(--red-dark);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .private-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: #fff5f2;
+      border: 1px solid #f0c2bb;
+      color: var(--red-dark);
+      font-size: 11.5px;
+      font-weight: 750;
+    }
+    .phase-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f3ece9;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .phase-pill.live { background: #fdece7; color: var(--red); }
+    .phase-pill.live::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--red);
+    }
+    h1 {
+      margin: 2px 0 0;
+      font-size: clamp(22px, 3.8vw, 29px);
+      line-height: 1.18;
+      letter-spacing: -.03em;
+      overflow-wrap: anywhere;
+    }
+    .meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    .meta strong { color: var(--ink); font-weight: 700; }
+
+    /* Step 1 Account Gate Card */
+    .auth-gate-card {
+      display: grid;
+      gap: 14px;
+      padding: 16px;
+      border: 1px solid #e4bbb7;
+      border-radius: 12px;
+      background: linear-gradient(155deg, #fffaf7, #fff2ed);
+      min-width: 0;
+    }
+    .auth-gate-head {
+      display: grid;
+      gap: 4px;
+    }
+    .auth-gate-step {
+      font-size: 11px;
+      font-weight: 850;
+      letter-spacing: .08em;
+      color: var(--red);
+    }
+    .auth-gate-head h2 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: -.02em;
+    }
+    .auth-gate-head p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      background: #f8ebe6;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+    .auth-tab {
+      min-height: 38px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 750;
+      cursor: pointer;
+      padding: 6px 8px;
+    }
+    .auth-tab.is-active {
+      background: #fff;
+      color: var(--red);
+      box-shadow: 0 2px 8px #5e142114;
+    }
+
+    /* Existing ticket banner */
+    .saved-ticket-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #fff5f2;
+      border: 1px solid #f0c2bb;
+      font-size: 13px;
+    }
+    .saved-ticket-banner strong { color: var(--red-dark); }
+
+    /* Form header & dynamic Google-Form-style fields */
+    form { display: grid; gap: 14px; min-width: 0; }
+    .reg-header {
+      display: grid;
+      gap: 6px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #fff8f5;
+      border: 1px solid var(--line);
+    }
+    .reg-header h2 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.25;
+      letter-spacing: -.02em;
+    }
+    .reg-header p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .reg-required-note {
+      font-size: 12px;
+      color: var(--red);
+      font-weight: 650;
+    }
+
+    .reg-fields { display: grid; gap: 10px; min-width: 0; }
+    .field-card {
+      display: grid;
+      gap: 6px;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      min-width: 0;
+    }
+    .field-card:focus-within { border-color: #9CA3AF; background: #fff; }
+    .field-label, .choice-legend {
+      display: block;
+      margin: 0;
+      padding: 0;
+      font-size: 13.5px;
+      font-weight: 750;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+    .req { color: var(--red); margin-left: 3px; font-weight: 800; }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="tel"],
+    input[type="password"],
+    textarea,
+    select {
+      width: 100%;
+      max-width: 100%;
+      min-height: 40px;
+      padding: 8px 11px;
+      border: 1px solid #D1D5DB;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 14.5px;
+      color: var(--ink);
+      background: var(--surface);
+    }
+    textarea { min-height: 88px; resize: vertical; line-height: 1.45; }
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px #b6112e1f;
+    }
+
+    fieldset.choice-group {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+    .choice-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .choice-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 11px;
+      border: 1px solid #edd9d5;
+      border-radius: 8px;
+      background: #fffbfa;
+      font-size: 14px;
+      font-weight: 550;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+    .choice-item:hover { border-color: #d69898; background: #fff4f1; }
+    .choice-item input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      accent-color: var(--red);
+    }
+
+    /* Opt-in & Payment boxes */
+    .optin-box {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border: 1px solid #e7c2bc;
+      border-radius: 11px;
+      background: #fff8f6;
+      font-size: 13.5px;
+      line-height: 1.45;
+      cursor: pointer;
+    }
+    .optin-box input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      accent-color: var(--red);
+    }
+
+    .payment-box {
+      display: grid;
+      gap: 12px;
+      padding: 15px;
+      border: 1px solid #df9fa1;
+      border-radius: 12px;
+      background: linear-gradient(155deg, #fffaf7, #fff1ec);
+    }
+    .payment-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .payment-step-badge {
+      display: inline-flex;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #fde2dd;
+      color: var(--red-dark);
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    .payment-price {
+      font-size: 18px;
+      font-weight: 850;
+      color: var(--red-dark);
+    }
+    .payment-grid {
+      display: grid;
+      grid-template-columns: 132px 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+    .payment-qr-frame {
+      width: 132px;
+      height: 132px;
+      padding: 8px;
+      border-radius: 10px;
+      border: 1px solid #e4bbb7;
+      background: #fff;
+      display: grid;
+      place-items: center;
+    }
+    .payment-qr-frame img { width: 100%; height: 100%; display: block; object-fit: contain; }
+    .payment-info { display: grid; gap: 6px; min-width: 0; }
+    .payment-bank {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .payment-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .payment-confirm {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid #d9b0ac;
+      border-radius: 9px;
+      background: #fff;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .payment-confirm.is-paid {
+      border-color: #15803d;
+      background: #f0fdf4;
+      color: #166534;
+    }
+    .payment-confirm input {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: #15803d;
+    }
+
+    /* Buttons */
+    .btn {
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 750;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform .15s, background-color .15s;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn:disabled { opacity: .55; cursor: default; transform: none; }
+    .btn-primary {
+      background: linear-gradient(122deg, #c21836, #990d2c);
+      color: #fff;
+      box-shadow: 0 8px 20px #a00f3024;
+    }
+    .btn-outline {
+      background: #fff;
+      border-color: #d9b0ac;
+      color: var(--red-dark);
+    }
+    .btn-sm {
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+
+    .error {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      font-size: 13px;
+      font-weight: 650;
+      line-height: 1.45;
+    }
+
+    /* E-Ticket Card */
+    .ticket-card {
+      display: grid;
+      gap: 16px;
+      padding: 20px;
+      border: 1px solid #e2b4b0;
+      border-radius: 14px;
+      background: linear-gradient(160deg, #fffdf9, #fff2ed);
+      text-align: center;
+    }
+    .ticket-status {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin: 0 auto;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .ticket-qr-wrap {
+      width: 196px;
+      height: 196px;
+      margin: 0 auto;
+      padding: 10px;
+      border-radius: 14px;
+      border: 1px solid #e4bbb7;
+      background: #fff;
+      box-shadow: 0 10px 26px #6e102414;
+    }
+    .ticket-qr-wrap img { width: 100%; height: 100%; display: block; object-fit: contain; }
+    .ticket-code-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      padding: 7px 16px;
+      border-radius: 9px;
+      background: var(--red);
+      color: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 16px;
+      font-weight: 850;
+      letter-spacing: .06em;
+    }
+    .ticket-divider {
+      border-top: 2px dashed #e2b8b3;
+      margin: 2px 0;
+    }
+    .ticket-details {
+      display: grid;
+      gap: 6px;
+      text-align: left;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .ticket-details div {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .ticket-details strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+    .ticket-actions { display: grid; gap: 10px; }
+
+    @media (max-width: 520px) {
+      .topbar { padding: 10px 14px; flex-wrap: wrap; }
+      .brand { font-size: 16px; gap: 6px; }
+      .brand img { width: 26px; height: 26px; }
+      .topbar-right { margin-left: auto; gap: 8px; }
+      .auth-user-pill { max-width: 90px; }
+      .back-link { font-size: 12px; }
+      .join-card { padding: 16px; border-radius: 14px; }
+      .payment-grid { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    }
+  </style>
+  <script type="module" src="./join.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <img src="./assets/mark.svg" alt="" width="30" height="30">
+      <span>ZONLAS<span>.</span></span>
+    </a>
+    <div class="topbar-right">
+      <div id="join-auth-bar" class="join-auth-bar">
+        <button type="button" class="auth-mini-btn" id="btn-top-login">Đăng nhập</button>
+      </div>
+      <a class="back-link" href="./">← Trang chủ</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="join-card" aria-labelledby="join-title">
+      <div id="room-preview" class="room-preview" hidden>
+        <div class="code-row">
+          <div class="code-badges">
+            <span class="private-badge">🔒 Phòng riêng tư</span>
+            <span class="code-pill" id="preview-code">ZNL-0000</span>
+          </div>
+          <span class="phase-pill" id="preview-phase">Chuẩn bị</span>
+        </div>
+        <h1 id="join-title">Đang tải phòng…</h1>
+        <p class="meta" id="preview-meta"></p>
+      </div>
+
+      <section id="auth-gate-card" class="auth-gate-card" hidden>
+        <div class="auth-gate-head">
+          <span class="auth-gate-step">BƯỚC 1 · XÁC THỰC TÀI KHOẢN</span>
+          <h2>Đăng nhập hoặc tạo tài khoản để tiếp tục</h2>
+          <p>Phòng sự kiện Zonlas là phòng riêng tư — vé QR sẽ được gắn trực tiếp với tài khoản của bạn.</p>
+        </div>
+        <div class="auth-tabs" role="tablist" aria-label="Hình thức xác thực">
+          <button type="button" role="tab" id="gate-tab-register" class="auth-tab is-active" aria-selected="true">Tạo tài khoản mới</button>
+          <button type="button" role="tab" id="gate-tab-login" class="auth-tab" aria-selected="false">Đã có tài khoản</button>
+        </div>
+        <form id="auth-gate-form" novalidate>
+          <div class="field-card" id="gate-name-wrap">
+            <label class="field-label" for="gate-name">Họ và tên <span class="req" aria-hidden="true">*</span></label>
+            <input id="gate-name" name="name" type="text" maxlength="80" placeholder="VD: Tài khoản 2" autocomplete="name">
+          </div>
+          <div class="field-card">
+            <label class="field-label" for="gate-email">Tài khoản / Email <span class="req" aria-hidden="true">*</span></label>
+            <input id="gate-email" name="email" type="text" maxlength="120" placeholder="Tài khoản hoặc email" autocomplete="username" required>
+          </div>
+          <div class="field-card">
+            <label class="field-label" for="gate-password">Mật khẩu <span class="req" aria-hidden="true">*</span></label>
+            <input id="gate-password" name="password" type="password" minlength="1" maxlength="128" placeholder="Nhập mật khẩu" autocomplete="new-password" required>
+          </div>
+          <p class="error" id="auth-gate-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary" id="btn-auth-gate-submit">Tạo tài khoản &amp; Tiếp tục →</button>
+        </form>
+      </section>
+
+      <div id="saved-ticket-banner" class="saved-ticket-banner" hidden>
+        <span>Bạn đã có vé <strong id="saved-ticket-code"></strong> cho phiên này.</span>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-show-saved-ticket">Xem vé QR</button>
+      </div>
+
+      <form id="code-lookup-form" hidden>
+        <h1 style="margin-bottom:2px;">Nhập mã phòng sự kiện</h1>
+        <p class="meta">Nhập mã gồm 4 số (VD: 4821 hoặc ZNL-4821) từ ban tổ chức để đăng ký hoặc check-in.</p>
+        <div class="field-card">
+          <label class="field-label" for="lookup-code">Mã phòng <span class="req" aria-hidden="true">*</span></label>
+          <input id="lookup-code" name="code" type="text" maxlength="16" placeholder="ZNL-4821" autocomplete="off" required>
+        </div>
+        <button type="submit" class="btn btn-primary">Tìm phòng sự kiện →</button>
+      </form>
+
+      <form id="reg-form" novalidate hidden>
+        <div class="reg-header">
+          <h2 id="reg-headline">Đăng ký tham dự sự kiện</h2>
+          <p id="reg-description"></p>
+          <span class="reg-required-note">* Thông tin bắt buộc</span>
+        </div>
+
+        <div id="reg-fields" class="reg-fields"></div>
+
+        <label class="optin-box" id="reg-optin-wrap" hidden>
+          <input type="checkbox" id="reg-optin" name="optIn">
+          <span>Tôi đồng ý ghi âm &amp; phụ đề AI phục vụ biên bản sự kiện (Nghị định 13/2023) <span class="req" aria-hidden="true">*</span></span>
+        </label>
+
+        <div class="payment-box" id="reg-payment-box" hidden>
+          <div class="payment-head">
+            <span class="payment-step-badge">BƯỚC 2 · THANH TOÁN MẪU</span>
+            <span class="payment-price" id="pay-price">199.000 VNĐ</span>
+          </div>
+          <div class="payment-grid">
+            <div class="payment-qr-frame">
+              <img id="pay-qr-img" src="" alt="Mã QR thanh toán mẫu">
+            </div>
+            <div class="payment-info">
+              <div class="payment-bank" id="pay-bank">MB Bank · 8868 2026 999 · ZONLAS</div>
+              <div class="payment-note">Quét mã QR hoặc chuyển khoản mẫu theo thông tin trên, sau đó đánh dấu xác nhận bên dưới để nhận vé QR.</div>
+            </div>
+          </div>
+          <label class="payment-confirm" id="pay-confirm-label">
+            <input type="checkbox" id="reg-paid" name="paid">
+            <span>Tôi đã chuyển khoản / Xác nhận thanh toán mẫu <span class="req" aria-hidden="true">*</span></span>
+          </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="btn-reg-submit">Hoàn tất đăng ký &amp; Nhận vé QR →</button>
+      </form>
+
+      <form id="join-enter-form" hidden>
+        <div class="field-card">
+          <label class="field-label" for="visitor-name">Tên hiển thị của bạn</label>
+          <input id="visitor-name" name="name" type="text" maxlength="40" placeholder="VD: Nguyễn Minh Quân" autocomplete="name">
+        </div>
+        <button type="submit" class="btn btn-primary" id="btn-enter-room">Xác nhận đăng ký &amp; Nhận vé →</button>
+      </form>
+
+      <section id="ticket-card" class="ticket-card" aria-live="polite" hidden>
+        <span class="ticket-status">✓ Đăng ký thành công · Vé điện tử hợp lệ</span>
+        <div class="ticket-qr-wrap">
+          <img id="ticket-qr-img" src="" alt="Mã QR vé tham dự sự kiện">
+        </div>
+        <div class="ticket-code-badge" id="ticket-code-badge">ZNL-TK-0000</div>
+        <div class="ticket-divider" aria-hidden="true"></div>
+        <div class="ticket-details">
+          <div><span>Người tham dự</span><strong id="ticket-attendee">—</strong></div>
+          <div><span>Sự kiện</span><strong id="ticket-event">—</strong></div>
+          <div><span>Mã phòng</span><strong id="ticket-room-code">—</strong></div>
+        </div>
+        <div class="ticket-actions">
+          <a class="btn btn-primary" id="btn-enter-with-ticket" href="./studio">Vào phòng sự kiện ngay →</a>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-register-another">Đăng ký lại / Đổi thông tin</button>
+        </div>
+      </section>
+
+      <p class="error" id="join-err" role="alert" hidden></p>
+    </section>
+  </main>
+</body>
+</html>

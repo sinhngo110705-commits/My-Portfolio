@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F8F9FB">
+  <title>ZONLAS. — Hạ tầng Sự kiện Số B2B · Dùng thử trực tiếp</title>
+  <meta name="description" content="Tạo phòng sự kiện trong 5 giây: Cloud Deck PDF/Ảnh, Soundboard âm thanh -18 dB, Form đăng ký &amp; mã vé QR, Flashcard &amp; Quiz tương tác, Video WebRTC trực tiếp và biên bản tự động.">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+  <link rel="stylesheet" href="./home.css">
+  <script type="module" src="./home.js"></script>
+</head>
+<body>
+  <a class="skip" href="#dau-trang">Đến nội dung chính</a>
+
+  <header class="masthead">
+    <div class="wrap nav">
+      <a class="brand" href="#dau-trang" aria-label="Zonlas, về đầu trang">
+        <img src="./assets/mark.svg" alt="" width="34" height="34">
+        <span>ZONLAS<span class="brand-dot">.</span><small>LIVE</small></span>
+      </a>
+      <nav id="home-nav" aria-label="Điều hướng chính">
+        <a href="#dau-trang">Tạo phòng</a>
+        <a href="#phong-dang-mo">Phòng của bạn</a>
+        <a href="#khong-gian">Trải nghiệm</a>
+        <a href="#goi-dich-vu">Bảng giá</a>
+      </nav>
+      <div class="nav-actions">
+        <div id="auth-nav-slot" class="auth-nav-slot">
+          <button type="button" class="nav-auth-btn" id="btn-open-auth">Đăng nhập</button>
+        </div>
+        <a class="nav-cta" id="nav-studio-cta" href="#dau-trang">Mở Studio ngay <span aria-hidden="true">→</span></a>
+        <button type="button" class="nav-menu-btn" id="btn-home-menu" aria-label="Mở menu điều hướng" aria-expanded="false" aria-controls="home-nav">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="dau-trang">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow hero-kicker"><span class="signal"></span> HẠ TẦNG SỰ KIỆN SỐ B2B · CHẠY THẬT TRÊN TRÌNH DUYỆT</p>
+          <h1 id="hero-title"><span>ZONLAS<span class="title-dot">.</span></span><small>Vượt mọi khoảng cách, chuẩn hóa tương lai</small></h1>
+          <p class="hero-description">Tạo phòng sự kiện trong 5 giây: trình chiếu Cloud Deck PDF/Ảnh, Soundboard âm thanh -18 dB, Form đăng ký &amp; mã vé QR, Flashcard &amp; Quiz tương tác, Video WebRTC trực tiếp và xuất biên bản tự động.</p>
+          <div class="actions">
+            <button type="button" class="button button-primary" id="btn-quick-demo-room">Mở phòng thử nhanh <span aria-hidden="true">→</span></button>
+            <a class="button button-outline" href="./experience">Khám phá Sảnh 2.5D <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="hero-badges">
+            <span><b>Cloud Deck</b> PDF / Ảnh 40 trang</span>
+            <span><b>Soundboard</b> Auto-Ducking -18 dB</span>
+            <span><b>Form &amp; Vé QR</b> Check-in tức thì</span>
+            <span><b>WebRTC &amp; Quiz</b> Tương tác trực tiếp</span>
+          </div>
+        </div>
+
+        <section class="launch-card" aria-label="Khởi tạo hoặc tham gia phòng sự kiện">
+          <div class="launch-tabs" role="tablist" aria-label="Chọn chế độ">
+            <button type="button" role="tab" id="tab-create" class="launch-tab is-active" aria-selected="true" aria-controls="panel-create">Tạo phòng sự kiện</button>
+            <button type="button" role="tab" id="tab-join" class="launch-tab" aria-selected="false" aria-controls="panel-join">Vào bằng mã phòng</button>
+          </div>
+
+          <form id="panel-create" class="launch-form" role="tabpanel" aria-labelledby="tab-create">
+            <div class="field">
+              <label for="create-title">Tên sự kiện</label>
+              <input id="create-title" name="title" type="text" maxlength="90" placeholder="VD: Hội thảo Chuyển đổi số SME" value="Diễn đàn Chuyển đổi số SME">
+            </div>
+            <div class="field">
+              <label for="create-speaker">Tên diễn giả chính</label>
+              <input id="create-speaker" name="speaker" type="text" maxlength="55" placeholder="VD: TS. Lê Quốc Dũng" value="TS. Lê Quốc Dũng">
+            </div>
+            <div class="field">
+              <div class="private-status-badge">🔒 Phòng riêng tư · Video WebRTC &amp; Soundboard tích hợp sẵn</div>
+            </div>
+            <p class="form-error" id="create-error" role="alert" hidden></p>
+            <button type="submit" class="button button-primary launch-submit" id="btn-create-submit">Tạo &amp; Mở bàn điều phối <span aria-hidden="true">→</span></button>
+          </form>
+
+          <form id="panel-join" class="launch-form" role="tabpanel" aria-labelledby="tab-join" hidden>
+            <div class="field">
+              <label for="join-code">Mã phòng (4 số hoặc ZNL-XXXX)</label>
+              <input id="join-code" name="code" type="text" maxlength="16" placeholder="VD: ZNL-4821" autocomplete="off" required>
+            </div>
+            <div class="field">
+              <label for="join-name">Tên hiển thị của bạn</label>
+              <input id="join-name" name="name" type="text" maxlength="40" placeholder="VD: Nguyễn Minh Quân">
+            </div>
+            <p class="form-error" id="join-error" role="alert" hidden></p>
+            <button type="submit" class="button button-primary launch-submit" id="btn-join-submit">Vào phòng sự kiện <span aria-hidden="true">→</span></button>
+            <p class="launch-hint">Mẹo: Người tham dự trên điện thoại có thể quét mã QR từ bàn điều phối hoặc mở <a href="./join">/join</a>.</p>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <section class="section wrap rooms-section" id="phong-dang-mo" aria-labelledby="rooms-title">
+      <div class="section-head-inline">
+        <div>
+          <p class="eyebrow"><span>00</span> PHÒNG RIÊNG TƯ CỦA BẠN</p>
+          <h2 id="rooms-title">Phòng bạn có quyền <em>tham dự.</em></h2>
+        </div>
+        <button type="button" class="button button-outline btn-compact" id="btn-refresh-rooms">Làm mới danh sách</button>
+      </div>
+      <div id="live-rooms-grid" class="rooms-grid" aria-live="polite">
+        <p class="rooms-empty">Đang tải danh sách phòng riêng tư trên máy chủ Zonlas…</p>
+      </div>
+    </section>
+
+    <section class="section wrap" id="quy-trinh" aria-labelledby="workflow-title">
+      <div class="section-intro">
+        <p class="eyebrow"><span>01</span> QUY TRÌNH THẬT</p>
+        <div>
+          <h2 id="workflow-title">Ba bước vận hành,<br><em>không cần cài đặt.</em></h2>
+          <p>Mọi tính năng đều chạy ngay trên trình duyệt — từ Cloud Deck PDF/Ảnh, Soundboard -18 dB, Form đăng ký vé QR, Flashcard &amp; Quiz đến Video WebRTC trực tiếp và biên bản tự động.</p>
+        </div>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card">
+          <span class="stage-number">01 / CHUẨN BỊ</span>
+          <h3>Cloud Deck, Form QR &amp; Âm thanh</h3>
+          <p>Tải slide PDF hoặc ảnh (tối đa 40 trang) lên Cloud Deck, tùy chỉnh Form đăng ký cấp mã vé QR, tạo bộ Flashcard/Quiz và chọn nhạc nền Soundboard giảm -18 dB tự động.</p>
+        </article>
+        <article class="step-card">
+          <span class="stage-number">02 / VẬN HÀNH</span>
+          <h3>Video WebRTC, Quiz &amp; Tương tác</h3>
+          <p>Phát Video WebRTC trực tiếp (Camera, Micro, Chia sẻ màn hình), chuyển 3 bố cục sân khấu, phát phụ đề giọng nói, mở Quiz kiểm tra có bảng xếp hạng và thu Q&amp;A, bình chọn tức thì.</p>
+        </article>
+        <article class="step-card">
+          <span class="stage-number">03 / ĐO LƯỜNG</span>
+          <h3>Check-in Vé QR &amp; Biên bản tự động</h3>
+          <p>Quản lý khách đăng ký theo mã vé QR, theo dõi điểm số Quiz và tự động tổng hợp biên bản sự kiện (bản ghi phụ đề, Q&amp;A, bình chọn) để tải về chỉ với 1 chạm.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section experience" id="khong-gian" aria-labelledby="space-title">
+      <div class="wrap">
+        <div class="section-intro">
+          <p class="eyebrow"><span>02</span> TRẢI NGHIỆM 6 PHÂN KHU</p>
+          <div>
+            <h2 id="space-title">Sáu không gian,<br><em>một đường link duy nhất.</em></h2>
+            <p>Khám phá bản đồ 2.5D kết nối Sân khấu chính, Kết nối 1:1, Gian hàng đối tác, Triển lãm, Cộng đồng và Thư viện tri thức.</p>
+          </div>
+        </div>
+        <div class="space-grid" data-spaces>
+          <div class="venue-map">
+            <div class="venue-chrome"><span>BẢN ĐỒ SỰ KIỆN</span><span><i></i> TƯƠNG TÁC NHANH</span></div>
+            <div class="venue-floor">
+              <img src="./assets/venue-map.svg" width="800" height="480" alt="Sơ đồ 6 phân khu Zonlas">
+              <div class="space-tabs" role="tablist" aria-label="Các không gian sự kiện">
+                <button type="button" role="tab" class="pin-btn is-active" data-space="main-stage" aria-selected="true" style="--x:50%;--y:40%"><span>01</span><small>Sân khấu chính</small></button>
+                <button type="button" role="tab" class="pin-btn" data-space="networking" aria-selected="false" style="--x:27.5%;--y:35%"><span>02</span><small>Kết nối</small></button>
+                <button type="button" role="tab" class="pin-btn" data-space="partner" aria-selected="false" style="--x:72.5%;--y:35%"><span>03</span><small>Gian hàng đối tác</small></button>
+                <button type="button" role="tab" class="pin-btn" data-space="exhibition" aria-selected="false" style="--x:75%;--y:61%"><span>04</span><small>Triển lãm</small></button>
+                <button type="button" role="tab" class="pin-btn" data-space="community" aria-selected="false" style="--x:25%;--y:61%"><span>05</span><small>Cộng đồng</small></button>
+                <button type="button" role="tab" class="pin-btn" data-space="content" aria-selected="false" style="--x:50%;--y:74%"><span>06</span><small>Thư viện nội dung</small></button>
+              </div>
+            </div>
+          </div>
+          <div class="space-detail-card">
+            <span class="space-code" id="space-code">01 / MAIN STAGE</span>
+            <h3 id="space-name">Sân khấu chính</h3>
+            <p id="space-desc">Nơi diễn ra các phiên trình bày và nội dung chính. Ban tổ chức chiếu slide PDF/Ảnh từ Studio, điều phối 3 bố cục video và bật phụ đề trực tiếp.</p>
+            <div class="space-detail-actions">
+              <a class="button button-primary" href="./experience">Mở bản mô phỏng 2.5D đầy đủ <span aria-hidden="true">→</span></a>
+              <a class="button button-outline button-dark-outline" href="./studio">Tạo phòng Studio thật <span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" id="goi-dich-vu" aria-labelledby="pricing-title">
+      <div class="section-intro">
+        <p class="eyebrow"><span>03</span> MÔ HÌNH KINH DOANH</p>
+        <div>
+          <h2 id="pricing-title">Bốn gói dịch vụ<br><em>cho mọi quy mô.</em></h2>
+          <p>Tiết kiệm 85–95% chi phí so với nền tảng quốc tế. Thanh toán theo năm tặng 2 tháng (giảm 16,7%).</p>
+          <div class="billing-toggle" role="group" aria-label="Chu kỳ thanh toán">
+            <button type="button" class="billing-btn is-active" data-billing="monthly" aria-pressed="true">Theo tháng</button>
+            <button type="button" class="billing-btn" data-billing="yearly" aria-pressed="false">Theo năm (-16,7%)</button>
+          </div>
+        </div>
+      </div>
+      <div class="pricing-grid">
+        <article class="price">
+          <div class="price-head"><h3>Lite</h3><span class="price-badge">Khởi đầu</span></div>
+          <p class="price-main"><strong data-monthly="299.000đ" data-yearly="2.990.000đ">299.000đ</strong> <span class="price-unit">/ tháng</span></p>
+          <p class="annual-price" data-monthly-note="2.990.000đ / năm · Lẻ 199k/sự kiện" data-yearly-note="Tiết kiệm 598.000đ/năm · Lẻ 199k/sự kiện">2.990.000đ / năm · Lẻ 199k/sự kiện</p>
+          <ul>
+            <li>50–80 người đồng thời (CCU)</li>
+            <li>2 không gian cơ bản</li>
+            <li>Cloud Deck 1080p, phụ đề tiếng Việt</li>
+          </ul>
+          <button type="button" class="price-cta" data-try-tier="lite">Dùng thử ngay →</button>
+        </article>
+        <article class="price">
+          <div class="price-head"><h3>Plus</h3><span class="price-badge">Tương tác</span></div>
+          <p class="price-main"><strong data-monthly="999.000đ" data-yearly="9.990.000đ">999.000đ</strong> <span class="price-unit">/ tháng</span></p>
+          <p class="annual-price" data-monthly-note="9.990.000đ / năm · Lẻ 799k/sự kiện" data-yearly-note="Tiết kiệm 1.998.000đ/năm · Lẻ 799k/sự kiện">9.990.000đ / năm · Lẻ 799k/sự kiện</p>
+          <ul>
+            <li>Tối đa 150 người đồng thời</li>
+            <li>3 không gian, tối đa 5 phòng thảo luận</li>
+            <li>Cloud Deck 4K, Auto-Ducking -18 dB, phụ đề Việt–Anh</li>
+          </ul>
+          <button type="button" class="price-cta" data-try-tier="plus">Dùng thử ngay →</button>
+        </article>
+        <article class="price is-featured">
+          <div class="price-head"><h3>Pro</h3><span class="price-badge">Phổ biến nhất</span></div>
+          <p class="price-main"><strong data-monthly="1.999.000đ" data-yearly="19.990.000đ">1.999.000đ</strong> <span class="price-unit">/ tháng</span></p>
+          <p class="annual-price" data-monthly-note="19.990.000đ / năm · Lẻ 1.499k/sự kiện" data-yearly-note="Tiết kiệm 3.998.000đ/năm · Lẻ 1.499k/sự kiện">19.990.000đ / năm · Lẻ 1.499k/sự kiện</p>
+          <ul>
+            <li>Tối đa 500 người đồng thời</li>
+            <li>Đủ 6 không gian 2.5D, 20 phòng thảo luận</li>
+            <li>5 gian hàng ảo + Lead Scoring, AI dịch 5 ngôn ngữ &amp; AI Recap 60s</li>
+          </ul>
+          <button type="button" class="price-cta" data-try-tier="pro">Dùng thử gói Pro →</button>
+        </article>
+        <article class="price is-enterprise">
+          <div class="price-head"><h3>Maximum</h3><span class="price-badge">Doanh nghiệp</span></div>
+          <p class="price-main"><strong data-monthly="3.999.000đ" data-yearly="39.990.000đ">3.999.000đ</strong> <span class="price-unit">/ tháng</span></p>
+          <p class="annual-price" data-monthly-note="39.990.000đ / năm · Lẻ 2.999k/sự kiện" data-yearly-note="Tiết kiệm 7.998.000đ/năm · Lẻ 2.999k/sự kiện">39.990.000đ / năm · Lẻ 2.999k/sự kiện</p>
+          <ul>
+            <li>Từ 1.500+ người đồng thời</li>
+            <li>Không giới hạn phòng thảo luận, 20+ gian hàng ảo</li>
+            <li>Hybrid RTMP, White-label Subdomain, CRM &amp; Tech Ops 24/7</li>
+          </ul>
+          <button type="button" class="price-cta" data-try-tier="maximum">Tạo sự kiện thử →</button>
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="wrap footer">
+    <a class="brand" href="#dau-trang"><img src="./assets/mark.svg" alt="" width="28" height="28"><span>ZONLAS<span class="brand-dot">.</span><small>LIVE</small></span></a>
+    <span>Đề án hạ tầng sự kiện số B2B</span>
+    <a href="#dau-trang">Về đầu trang <span aria-hidden="true">↑</span></a>
+  </footer>
+
+  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-dialog-title">
+    <div class="auth-dialog-head">
+      <h2 id="auth-dialog-title">Tài khoản Zonlas</h2>
+      <button type="button" class="auth-close-btn" id="btn-close-auth" aria-label="Đóng hộp thoại">×</button>
+    </div>
+    <div class="auth-tabs" role="tablist" aria-label="Chọn hình thức xác thực">
+      <button type="button" role="tab" id="auth-tab-login" class="launch-tab is-active" aria-selected="true">Đăng nhập</button>
+      <button type="button" role="tab" id="auth-tab-register" class="launch-tab" aria-selected="false">Tạo tài khoản</button>
+    </div>
+    <p id="auth-context-hint" class="auth-hint" hidden></p>
+    <form id="auth-form" class="launch-form" novalidate>
+      <div class="field" id="auth-name-wrap" hidden>
+        <label for="auth-name">Họ và tên</label>
+        <input id="auth-name" name="name" type="text" maxlength="80" placeholder="VD: Tài khoản 2" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="auth-email">Tài khoản / Email</label>
+        <input id="auth-email" name="email" type="text" maxlength="120" placeholder="Tài khoản hoặc email" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="auth-password">Mật khẩu</label>
+        <input id="auth-password" name="password" type="password" minlength="1" maxlength="128" placeholder="Nhập mật khẩu" autocomplete="current-password" required>
+      </div>
+      <p class="form-error" id="auth-error" role="alert" hidden></p>
+      <button type="submit" class="button button-primary launch-submit" id="auth-submit-btn">Đăng nhập →</button>
+    </form>
+  </dialog>
+</body>
+</html>
