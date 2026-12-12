@@ -28,12 +28,14 @@ export class RequestError extends Error {
 
 export function createZonlasApp({
   storage, files, serveStatic, renderPdf, cloud = false, basePath = '',
+  translateCaption, waitUntil = () => {},
   serverInfo = url => ({ localUrl: url.origin + basePath, lanUrl: null, lanIp: null })
 }) {
   const streams = new Map();
   const rooms = new Map();
   const codeIndex = new Map();
   const pendingUploads = new Map(storage.listUploads());
+  let activeTranslations = 0;
 
   const ALLOWED_EMOJIS = new Set(['❤️', '👏', '🔥', '💡', '🎉']);
   const ALLOWED_FIELD_TYPES = new Set(['text', 'email', 'tel', 'textarea', 'select', 'radio', 'checkbox']);
@@ -112,52 +114,6 @@ export function createZonlasApp({
     acc.lookingFor = clean(acc.lookingFor, 200);
     acc.socialUrl = typeof acc.socialUrl === 'string' && /^https?:\/\/.+/i.test(acc.socialUrl) ? clean(acc.socialUrl, 240) : '';
     return acc;
-  }
-
-  // ADAPTER HOOK: Replace deterministic local bilingual fallback below with Google Translate / DeepL / Gemini API when connecting live translation.
-  const CAPTION_PHRASE_MAP = [
-    [/xin chào/gi, 'Hello'],
-    [/chào mừng quý khách/gi, 'Welcome guests'],
-    [/chào mừng/gi, 'Welcome'],
-    [/ban tổ chức/gi, 'Organizers'],
-    [/diễn giả/gi, 'Speaker'],
-    [/khán giả/gi, 'Audience'],
-    [/sự kiện trực tuyến/gi, 'virtual event'],
-    [/sự kiện/gi, 'event'],
-    [/chuyển đổi số/gi, 'digital transformation'],
-    [/doanh nghiệp vừa và nhỏ|doanh nghiệp/gi, 'enterprises'],
-    [/công nghệ/gi, 'technology'],
-    [/hỏi đáp/gi, 'Q&A'],
-    [/bình chọn/gi, 'poll'],
-    [/tài liệu/gi, 'materials'],
-    [/biên bản/gi, 'recap'],
-    [/gian hàng đối tác|gian hàng/gi, 'partner booth'],
-    [/triển lãm/gi, 'exhibition'],
-    [/kết nối/gi, 'networking'],
-    [/danh thiếp số/gi, 'digital business card'],
-    [/cảm ơn/gi, 'Thank you'],
-    [/trực tiếp/gi, 'live'],
-    [/giải pháp/gi, 'solution'],
-    [/bắt đầu/gi, 'start'],
-    [/kết thúc/gi, 'end'],
-    [/hãy/gi, 'please'],
-    [/câu hỏi/gi, 'question'],
-    [/tuyệt vời/gi, 'great']
-  ];
-
-  function translateCaptionText(text, lang = 'vi-VN') {
-    const src = clean(text, 280);
-    if (!src) return '';
-    if (lang === 'en-US') return src;
-    let out = src;
-    let hits = 0;
-    for (const [re, en] of CAPTION_PHRASE_MAP) {
-      if (re.test(out)) {
-        hits++;
-        out = out.replace(re, en);
-      }
-    }
-    return hits > 0 ? out : `[EN] ${src}`;
   }
 
   function getZoneOccupancy(roomId) {
@@ -1377,6 +1333,28 @@ export function createZonlasApp({
     return room;
   }
 
+  async function translateSavedCaption(roomId, caption) {
+    try {
+      const result = await translateCaption(caption.text, caption.lang);
+      const translated = typeof result === 'string' ? clean(result, 700) : '';
+      if (!translated) return;
+
+      const room = rooms.get(roomId);
+      const index = room?.transcript?.findIndex(line => line.id === caption.id) ?? -1;
+      if (index < 0) return;
+      const field = caption.lang === 'en-US' ? 'textVi' : 'textEn';
+      const next = structuredClone(room);
+      const updated = { ...next.transcript[index], [field]: translated };
+      next.transcript[index] = updated;
+      if (next.caption?.id === caption.id) next.caption = updated;
+      commit(next);
+    } catch {
+      console.warn('Zonlas caption translation temporarily unavailable');
+    } finally {
+      activeTranslations--;
+    }
+  }
+
   function cleanAgenda(raw) {
     const used = new Set();
     return (Array.isArray(raw) ? raw : [])
@@ -1557,7 +1535,8 @@ export function createZonlasApp({
       const caption = {
         id: random(6),
         text,
-        textEn: translateCaptionText(text, lang),
+        textVi: lang === 'vi-VN' ? text : '',
+        textEn: lang === 'en-US' ? text : '',
         final: Boolean(input.final),
         speaker,
         lang,
@@ -1566,16 +1545,22 @@ export function createZonlasApp({
       if (caption.final) {
         next.caption = caption;
         next.transcript = [...(next.transcript || []), caption].slice(-300);
-        return commit(next);
+        const saved = commit(next);
+        if (translateCaption && activeTranslations < 4) {
+          activeTranslations++;
+          waitUntil(translateSavedCaption(room.id, caption));
+        }
+        return saved;
       }
-      room.caption = caption;
       broadcastEvent(room.id, 'caption', caption);
       return room;
     }
     if (input.action === 'clear-caption') {
       if (role !== 'host' && role !== 'speaker') throw new RequestError(403, 'Chỉ BTC hoặc diễn giả được xóa phụ đề.');
       next.caption = null;
-      return commit(next);
+      const saved = commit(next);
+      broadcastEvent(room.id, 'caption-clear', {});
+      return saved;
     }
     if (input.action === 'slide') {
       if (room.driver !== role || room.phase === 'ended') throw new RequestError(403, 'Bạn chưa có quyền chuyển slide.');

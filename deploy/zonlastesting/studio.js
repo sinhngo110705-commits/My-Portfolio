@@ -1456,12 +1456,13 @@ function stageControls() {
         <summary class="btn ${speechActive ? 'active-pill' : 'outline'}" aria-expanded="false">${icon('captions', 14)}<span>${speechActive ? 'Phụ đề · Đang nghe' : 'Phụ đề ▾'}</span></summary>
         <div class="caption-menu-pop">
           ${canCaption
-            ? `${button(speechActive ? 'Dừng phụ đề giọng nói' : 'Bật phụ đề giọng nói', 'mic', 'data-command="toggle-speech"', speechActive ? 'active-pill' : 'outline')}
+            ? `<label>Ngôn ngữ nói<select id="caption-source-language" ${speechActive ? 'disabled' : ''}>${captionSourceOptions()}</select></label>
+               ${button(speechActive ? 'Dừng phụ đề giọng nói' : 'Bật phụ đề giọng nói', 'mic', 'data-command="toggle-speech"', speechActive ? 'active-pill' : 'outline')}
                ${button('Nhập phụ đề thủ công', 'edit', 'data-command="manual-caption"', 'outline')}`
             : '<small style="color:var(--muted);padding:4px 6px;">Phụ đề giọng nói chỉ mở khi sự kiện chưa kết thúc.</small>'}
           ${button(captionsVisible ? 'Ẩn chữ phụ đề trên sân khấu' : 'Hiện chữ phụ đề trên sân khấu', 'captions', 'data-command="toggle-cc"', 'outline')}
           <div style="display:flex;gap:4px;padding:4px 6px;border-top:1px solid var(--line);margin-top:2px;">
-            ${[['vi', 'Phụ đề VI'], ['en', 'Dịch EN'], ['both', 'Song ngữ']].map(([m, l]) => `<button type="button" class="btn ${captionLangMode === m ? 'active-pill' : 'outline'} sm" data-caption-lang="${m}">${l}</button>`).join('')}
+            ${[['vi', 'Phụ đề VI'], ['en', 'Phụ đề EN'], ['both', 'Song ngữ']].map(([m, l]) => `<button type="button" class="btn ${captionLangMode === m ? 'active-pill' : 'outline'} sm" data-caption-lang="${m}">${l}</button>`).join('')}
           </div>
           ${button('Đóng', 'x', 'data-command="close-dock-menus"', 'outline caption-menu-close')}
         </div>
@@ -3479,6 +3480,7 @@ function syncRoleFromSnapshot(next) {
 function accept(next) {
   if (!next || (state && typeof next.version === 'number' && next.version < state.version)) return;
   const prevPhase = state?.phase;
+  const prevCaptionId = state?.caption?.id;
   const prevMsgs = state?.messages?.length || 0;
   const prevQs = state?.questions?.length || 0;
   const prevDrawId = state?.luckyDraw?.id || '';
@@ -3490,12 +3492,17 @@ function accept(next) {
   if (next.phase === 'ended') {
     if (speechActive) {
       speechActive = false;
+      clearTimeout(interimTimer);
       try { recognition?.stop(); } catch { }
       recognition = null;
     }
     if (localMediaStream) stopLocalBroadcast(true);
   }
-  if (next.caption?.final) ephemeralCaption = null;
+  const newFinalCaption = next.caption?.final && next.caption.id !== prevCaptionId;
+  if (next.phase !== prevPhase || (prevCaptionId && !next.caption) ||
+      (newFinalCaption && next.caption.at >= (ephemeralCaption?.at || 0))) {
+    ephemeralCaption = null;
+  }
   syncAudioFromState(next);
   render();
 
@@ -3977,9 +3984,15 @@ function openFlashcardModal() {
   openDialog('Soạn &amp; Chỉnh sửa bộ đố vui', renderFlashcardEditorBody());
 }
 
+function captionSourceOptions() {
+  return `<option value="vi-VN" ${speechLang === 'vi-VN' ? 'selected' : ''}>Tiếng Việt</option>
+    <option value="en-US" ${speechLang === 'en-US' ? 'selected' : ''}>English</option>`;
+}
+
 function openManualCaptionDialog() {
   openDialog('Phát phụ đề trực tiếp', `<form data-form="manual-caption" class="caption-form">
     <label>Người nói<input name="speaker" value="${esc(state.speaker)}" maxlength="55"></label>
+    <label>Ngôn ngữ gốc<select name="lang">${captionSourceOptions()}</select></label>
     <label>Nội dung phụ đề hiển thị trên sân khấu<textarea name="text" rows="3" maxlength="280" required placeholder="Nhập lời nói hoặc thông báo trực tiếp..."></textarea></label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button type="submit" class="btn primary">${icon('captions', 15)}<span>Phát lên sân khấu</span></button>
@@ -4094,6 +4107,7 @@ function toggleSpeechCaptions() {
   if (state?.phase === 'ended') return;
   if (speechActive) {
     speechActive = false;
+    clearTimeout(interimTimer);
     try { recognition?.stop(); } catch { }
     recognition = null;
     render();
@@ -4106,16 +4120,19 @@ function toggleSpeechCaptions() {
     openManualCaptionDialog();
     return;
   }
-  recognition = new SR();
-  recognition.lang = speechLang;
-  recognition.continuous = true;
-  recognition.interimResults = true;
+  const recognizer = new SR();
+  const lang = speechLang;
+  recognition = recognizer;
+  recognizer.lang = lang;
+  recognizer.continuous = true;
+  recognizer.interimResults = true;
   speechActive = true;
   captionsVisible = true;
   render();
   announce('Đang nghe giọng nói để phát phụ đề trực tiếp…');
 
-  recognition.onresult = event => {
+  recognizer.onresult = event => {
+    if (!speechActive || recognition !== recognizer) return;
     let interim = '';
     let finalChunk = '';
     for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -4125,30 +4142,34 @@ function toggleSpeechCaptions() {
     }
     if (finalChunk.trim()) {
       clearTimeout(interimTimer);
-      act('caption', { text: finalChunk.trim(), final: true, lang: speechLang });
+      act('caption', { text: finalChunk.trim(), final: true, lang });
     } else if (interim.trim()) {
       clearTimeout(interimTimer);
       interimTimer = setTimeout(() => {
-        post(pathTo('action'), { action: 'caption', text: interim.trim(), final: false, lang: speechLang }).catch(() => { });
+        if (!speechActive || recognition !== recognizer) return;
+        post(pathTo('action'), { action: 'caption', text: interim.trim(), final: false, lang }).catch(() => { });
       }, 250);
     }
   };
-  recognition.onerror = event => {
+  recognizer.onerror = event => {
+    if (recognition !== recognizer) return;
+    clearTimeout(interimTimer);
     speechActive = false;
     recognition = null;
     render();
     const code = String(event?.error || '').toLowerCase();
     announce(SPEECH_ERROR_MESSAGES[code] || 'Không nhận diện được giọng nói. Hãy kiểm tra quyền micro hoặc dùng Nhập phụ đề thủ công.');
   };
-  recognition.onend = () => {
-    if (speechActive && isInteractiveOpen()) {
-      try { recognition.start(); } catch { speechActive = false; render(); }
+  recognizer.onend = () => {
+    if (recognition === recognizer && speechActive && isInteractiveOpen()) {
+      try { recognizer.start(); } catch { speechActive = false; recognition = null; render(); }
     }
   };
   try {
-    recognition.start();
+    recognizer.start();
   } catch {
     speechActive = false;
+    recognition = null;
     render();
     announce('Không thể khởi động bộ nhận diện giọng nói.');
   }
@@ -5137,6 +5158,10 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
+  if (target.id === 'caption-source-language') {
+    speechLang = target.value === 'en-US' ? 'en-US' : 'vi-VN';
+    return;
+  }
   if (target.id === 'reg-status-filter') {
     regStatusFilter = target.value;
     updateRegFilteredList();
@@ -5390,7 +5415,7 @@ document.addEventListener('submit', async event => {
     }
 
     if (type === 'manual-caption') {
-      if (await act('caption', { speaker: fields.speaker, text: fields.text, final: true, lang: speechLang })) {
+      if (await act('caption', { speaker: fields.speaker, text: fields.text, final: true, lang: fields.lang })) {
         dialog.close();
       }
       return;
@@ -5712,9 +5737,16 @@ async function boot() {
     });
     stream.addEventListener('caption', event => {
       try {
-        ephemeralCaption = JSON.parse(event.data);
+        const caption = JSON.parse(event.data);
+        if (!caption?.text || state?.phase === 'ended' ||
+            caption.at < Math.max(state?.caption?.at || 0, ephemeralCaption?.at || 0)) return;
+        ephemeralCaption = caption;
         renderCaptionBar();
       } catch { }
+    });
+    stream.addEventListener('caption-clear', () => {
+      ephemeralCaption = null;
+      renderCaptionBar();
     });
     stream.addEventListener('sfx', event => {
       try {

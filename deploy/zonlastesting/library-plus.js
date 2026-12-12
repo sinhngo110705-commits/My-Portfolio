@@ -24,6 +24,30 @@ function normalizeLangMode(langMode) {
   return langMode === 'en' || langMode === 'both' ? langMode : 'vi';
 }
 
+function captionLanguages(caption) {
+  const original = String(caption?.text ?? '').trim();
+  const englishSource = caption?.lang === 'en-US';
+  const hasLanguageFields = typeof caption?.textVi === 'string';
+  return {
+    original,
+    englishSource,
+    vi: englishSource ? String(caption?.textVi ?? '').trim() : original,
+    // Older Vietnamese rows stored an approximate phrase substitution in textEn.
+    en: englishSource ? original : (hasLanguageFields ? String(caption?.textEn ?? '').trim() : '')
+  };
+}
+
+function captionLines(caption, mode) {
+  const { original, englishSource, vi, en } = captionLanguages(caption);
+  if (mode !== 'both') return { primary: (mode === 'en' ? en : vi) || original };
+  const translated = englishSource ? vi : en;
+  return {
+    primary: original,
+    secondary: translated.toLowerCase() === original.toLowerCase() ? '' : translated,
+    secondaryLanguage: englishSource ? 'VI' : 'EN'
+  };
+}
+
 function formatTimeHHMM(ts) {
   const num = Number(ts);
   if (!Number.isFinite(num) || num <= 0) return '--:--';
@@ -73,27 +97,19 @@ function fallbackButton(icon) {
 /**
  * Render bilingual live caption overlay HTML for #stage-caption-mount.
  * @param {object} opts
- * @param {object|null} opts.caption - { text, textEn, speaker }
+ * @param {object|null} opts.caption - { text, lang, textVi, textEn, speaker }
  * @param {'vi'|'en'|'both'} [opts.langMode='vi']
  * @param {Function} [opts.esc]
  * @returns {string}
  */
 export function renderBilingualCaptionOverlay({ caption, langMode = 'vi', esc = defaultEsc } = {}) {
-  const primaryText = String(caption?.text ?? '').trim();
-  if (!primaryText) return '';
-
-  const enText = String(caption?.textEn ?? '').trim() || primaryText;
-  const mode = normalizeLangMode(langMode);
+  const { primary, secondary, secondaryLanguage } = captionLines(caption, normalizeLangMode(langMode));
+  if (!primary) return '';
   const speaker = String(caption?.speaker ?? '').trim();
   const speakerHtml = speaker ? `<small>${esc(speaker)}:</small>` : '';
-
-  if (mode === 'en') {
-    return `<div class="caption-overlay-lines"><div class="caption-primary">${speakerHtml}<span>${esc(enText)}</span></div></div>`;
-  }
-  if (mode === 'both') {
-    return `<div class="caption-overlay-lines"><div class="caption-primary">${speakerHtml}<span>${esc(primaryText)}</span></div><div class="caption-en">EN: ${esc(enText)}</div></div>`;
-  }
-  return `<div class="caption-overlay-lines"><div class="caption-primary">${speakerHtml}<span>${esc(primaryText)}</span></div></div>`;
+  return `<div class="caption-overlay-lines"><div class="caption-primary">${speakerHtml}<span>${esc(primary)}</span></div>${
+    secondary ? `<div class="caption-en">${secondaryLanguage}: ${esc(secondary)}</div>` : ''
+  }</div>`;
 }
 
 /**
@@ -135,9 +151,8 @@ export function renderSmartTranscriptSection({
     const sp = String(item?.speaker ?? '').trim();
     if (selectedSpeaker && sp !== selectedSpeaker) return false;
     if (!qLower) return true;
-    const vi = String(item?.text ?? '').toLowerCase();
-    const en = String(item?.textEn ?? '').toLowerCase();
-    return vi.includes(qLower) || en.includes(qLower) || sp.toLowerCase().includes(qLower);
+    const { vi, en } = captionLanguages(item);
+    return vi.toLowerCase().includes(qLower) || en.toLowerCase().includes(qLower) || sp.toLowerCase().includes(qLower);
   });
 
   const langOptions = [
@@ -161,19 +176,9 @@ export function renderSmartTranscriptSection({
   const itemsHtml = filtered.map(item => {
     const timeStr = formatTimeHHMM(item?.at);
     const speaker = String(item?.speaker ?? '').trim() || 'Diễn giả';
-    const viText = String(item?.text ?? '').trim();
-    const enText = String(item?.textEn ?? '').trim() || viText;
+    const { primary, secondary, secondaryLanguage } = captionLines(item, mode);
     const itemId = String(item?.id ?? '');
-
-    let bodyHtml = '';
-    if (mode === 'en') {
-      bodyHtml = `<div class="transcript-text">${highlightSafe(enText, q, esc)}</div>`;
-    } else if (mode === 'both') {
-      bodyHtml = `<div class="transcript-text">${highlightSafe(viText, q, esc)}</div>
-        <div class="transcript-en caption-en">EN: ${highlightSafe(enText, q, esc)}</div>`;
-    } else {
-      bodyHtml = `<div class="transcript-text">${highlightSafe(viText, q, esc)}</div>`;
-    }
+    const translatedHtml = secondary ? `<div class="transcript-en caption-en">${secondaryLanguage}: ${highlightSafe(secondary, q, esc)}</div>` : '';
 
     return `<li class="transcript-item">
       <div class="transcript-item-body">
@@ -181,7 +186,8 @@ export function renderSmartTranscriptSection({
           <span class="transcript-time">[${esc(timeStr)}]</span>
           <strong class="transcript-speaker">${highlightSafe(speaker, q, esc)}:</strong>
         </div>
-        ${bodyHtml}
+        <div class="transcript-text">${highlightSafe(primary, q, esc)}</div>
+        ${translatedHtml}
       </div>
       ${isHost && itemId ? `<div class="transcript-item-actions">
         ${btn('+ Đưa vào biên bản', 'note', `data-quote-to-notes="${esc(itemId)}"`, 'outline sm')}

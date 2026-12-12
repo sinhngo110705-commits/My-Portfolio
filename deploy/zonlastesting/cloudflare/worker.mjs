@@ -168,11 +168,22 @@ function responseAdapter(method, resolve) {
 export class ZonlasRuntime extends DurableObject {
   constructor(ctx, env, basePath = '') {
     super(ctx, env);
+    const translateCaption = env.AI && (async (text, lang) => {
+      const source = lang === 'en-US' ? 'en' : 'vi';
+      const result = await env.AI.run('@cf/meta/m2m100-1.2b', {
+        text,
+        source_lang: source,
+        target_lang: source === 'vi' ? 'en' : 'vi'
+      });
+      return result?.translated_text;
+    });
     this.handle = createZonlasApp({
       storage: createDurableStorage(ctx.storage),
       files: createDurableFiles(ctx.storage),
       cloud: true,
-      basePath
+      basePath,
+      translateCaption,
+      waitUntil: promise => ctx.waitUntil(promise)
     });
   }
 
