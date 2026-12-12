@@ -3633,7 +3633,7 @@ export function createZonlasApp({
           'Cache-Control': 'private, no-store',
           Vary: 'Accept-Encoding'
         };
-        if (body.length >= 1024 && acceptsGzip(req)) {
+        if (!cloud && body.length >= 1024 && acceptsGzip(req)) {
           const compressed = gzipSync(body);
           headers['Content-Encoding'] = 'gzip';
           headers['Content-Length'] = compressed.length;

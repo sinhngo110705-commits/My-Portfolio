@@ -916,7 +916,7 @@ async function sendOfferToViewer(viewerId) {
 }
 
 async function handleSignal(msg) {
-  if (!msg || !msg.from || msg.from === voter) return;
+  if (studioCleanedUp || state?.phase === 'ended' || !msg || !msg.from || msg.from === voter) return;
   const { from, kind, data } = msg;
 
   if (kind === 'broadcaster-ready') {
@@ -957,6 +957,7 @@ async function handleSignal(msg) {
       remoteBroadcasterMode = data?.mode || remoteBroadcasterMode || 'camera';
       const incoming = new MediaStream();
       pc.ontrack = event => {
+        if (studioCleanedUp || state?.phase === 'ended' || peerConnections.get(from) !== pc) return;
         if (event.streams?.[0]) {
           remoteMediaStream = event.streams[0];
         } else {
@@ -1032,27 +1033,30 @@ async function startLocalBroadcast(mode) {
       }
       media = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
     } else {
+      const video = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      const recoverableDeviceErrors = new Set(['NotFoundError', 'NotReadableError', 'OverconstrainedError']);
       try {
-        media = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: true
-        });
-      } catch {
+        media = await navigator.mediaDevices.getUserMedia({ video, audio: true });
+      } catch (combinedError) {
         if (!canPublish()) return;
+        if (!recoverableDeviceErrors.has(combinedError?.name)) throw combinedError;
         try {
-          media = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (canPublish()) announce('Không tìm thấy camera — đang phát âm thanh qua micro.');
-        } catch {
+          media = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+        } catch (audioError) {
           if (!canPublish()) return;
-          announce('Không tìm thấy Camera/Mic hoặc chưa được cấp quyền.');
-          if (role === 'host' && state.layout === 'slides') await act('layout', { value: 'split' });
-          return;
+          if (!recoverableDeviceErrors.has(audioError?.name)) throw audioError;
+          media = await navigator.mediaDevices.getUserMedia({ video, audio: false });
         }
       }
     }
 
     if (!canPublish()) {
       stopMediaTracks(media);
+      return;
+    }
+    if (!media.getTracks().some(track => track.readyState === 'live')) {
+      stopMediaTracks(media);
+      announce('Không nhận được tín hiệu từ thiết bị phát trực tiếp.');
       return;
     }
     stopLocalBroadcast(true);
@@ -1073,18 +1077,21 @@ async function startLocalBroadcast(mode) {
       });
     }
 
-    if (state.layout === 'slides') {
+    if (role === 'host' && state.layout === 'slides') {
       await act('layout', { value: 'split' });
     }
     if (studioCleanedUp || localMediaStream !== media) return;
     render();
     sendSignal('all', 'broadcaster-ready', { role, mode });
-    announce(mode === 'screen' ? 'Đang chia sẻ màn hình.' : 'Đã bật phát trực tiếp.');
+    if (mode === 'screen') announce('Đang chia sẻ màn hình.');
+    else if (!micEnabled) announce('Đang phát camera. Micro không khả dụng.');
+    else if (!camEnabled) announce('Đang phát micro. Camera không khả dụng.');
+    else announce('Đã bật phát trực tiếp.');
   } catch (error) {
     const publishingThisMedia = media && localMediaStream === media;
     if (publishingThisMedia) stopLocalBroadcast(true);
     else if (!canPublish()) return;
-    if (error?.name === 'NotAllowedError') {
+    if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
       announce('Bạn đã hủy cấp quyền Camera / Micro / Màn hình.');
     } else {
       announce('Không mở được thiết bị phát trực tiếp.');
@@ -1198,13 +1205,21 @@ function syncVideoCall() {
 
   const sealed = isAudienceSealed();
   const layout = sealed ? 'slides' : (state.layout || 'slides');
-  canvas.className = `stage-canvas layout-${layout}`;
-
   const activeStream = localMediaStream || remoteMediaStream;
   const isLocal = Boolean(localMediaStream);
-  const hasVideo = Boolean(activeStream && activeStream.getVideoTracks().length > 0);
-  const hasAudio = Boolean(activeStream && activeStream.getAudioTracks().length > 0);
-  const showPane = !sealed && layout !== 'slides';
+  const hasVideo = activeStream?.getVideoTracks().some(track => track.readyState === 'live');
+  const hasAudio = activeStream?.getAudioTracks().some(track => track.readyState === 'live');
+  const speakerPreview = role === 'speaker' && isLocal && hasVideo && layout === 'slides';
+  const showPane = !sealed && (layout !== 'slides' || speakerPreview);
+  canvas.className = `stage-canvas layout-${speakerPreview ? 'pip' : layout}`;
+  videoPane.hidden = !showPane;
+
+  if (!showPane || !hasVideo) {
+    for (const video of videoPane.querySelectorAll('video.rtc-video')) {
+      video.muted = true;
+      if (video.srcObject) video.srcObject = null;
+    }
+  }
 
   // Ensure Audio-Only or Slide-Only layout remote audio plays cleanly through <audio class="rtc-audio">
   const shouldUseAudioElement = Boolean(!sealed && !isLocal && activeStream && hasAudio && (!hasVideo || !showPane));
@@ -1218,12 +1233,7 @@ function syncVideoCall() {
     }
   }
 
-  videoPane.hidden = !showPane;
-  if (!showPane) {
-    // Pane is hidden (slides-only layout): avoid double audio between hidden <video> and the persistent <audio>
-    for (const v of videoPane.querySelectorAll('video')) v.muted = true;
-    return;
-  }
+  if (!showPane) return;
 
   const speakerLabel = state.speaker || 'Diễn giả chính';
 
@@ -1256,13 +1266,12 @@ function syncVideoCall() {
     const actionSlot = wrap.querySelector('#rtc-overlay-action');
     const speakerTag = wrap.querySelector('#rtc-speaker-tag');
     if (modeLabel) {
-      modeLabel.textContent = isLocal
-        ? (isScreen ? 'Đang chia sẻ màn hình' : 'Đang phát trực tiếp')
-        : 'Đang phát trực tiếp';
+      modeLabel.textContent = speakerPreview ? 'Chỉ xem trước' : (isScreen ? 'Đang chia sẻ màn hình' : 'Đang phát trực tiếp');
+      modeLabel.title = speakerPreview ? 'Ban tổ chức đang để bố cục chỉ hiển thị slide cho khán giả.' : '';
     }
     if (speakerTag) speakerTag.textContent = speakerLabel;
     if (actionSlot) {
-      actionSlot.innerHTML = (!isLocal && role === 'audience' && remoteMuted)
+      actionSlot.innerHTML = (!isLocal && role === 'audience' && remoteMuted && hasAudio)
         ? button('Đang tắt tiếng · Bật ngay', 'volumeOff', 'data-command="unified-audio-toggle"', 'primary sm')
         : '';
     }
@@ -1431,10 +1440,11 @@ function stageControls() {
   const count = totalSlideCount();
   const canFlip = role === state.driver && !isEnded;
   const canCaption = (role === 'host' || role === 'speaker') && interactive;
+  const hasRemoteAudio = remoteMediaStream?.getAudioTracks().some(track => track.readyState === 'live');
 
   if (role === 'audience') {
     const isSoundOn = !remoteMuted && stageAudioUnlocked;
-    const hasAudioSource = Boolean((remoteMediaStream && remoteMediaStream.getTracks().length > 0) || state.audio?.track || pendingStageAudioHint);
+    const hasAudioSource = Boolean(hasRemoteAudio || state.audio?.track || pendingStageAudioHint);
     const reactBar = interactive
       ? `<div class="react-strip" aria-label="Gửi cảm xúc">${REACTION_EMOJIS.map(e => `<button type="button" class="react-btn" data-react="${e}" title="Gửi ${e}" aria-label="Gửi cảm xúc ${e}">${e}</button>`).join('')}</div>
          <span class="hype-meter-pill" id="hype-meter-pill" title="Mức độ tương tác trực tiếp"><span>${icon('activity', 12)} <strong>${hypeScore()}%</strong></span><i style="width:${hypeScore()}%"></i></span>`
@@ -1444,7 +1454,7 @@ function stageControls() {
         <span class="page-count">Slide ${number((state.page || 0) + 1)}<span>/</span>${number(count)}</span>
       </div>
       <div class="stage-control-cluster stage-dock-tools">
-        ${button(isSoundOn ? 'Tắt âm thanh' : 'Bật âm thanh', isSoundOn ? 'volume' : 'volumeOff', `data-command="unified-audio-toggle" aria-pressed="${!remoteMuted}"`, !isSoundOn && hasAudioSource ? 'primary' : (isSoundOn ? 'active-pill' : 'outline'))}
+        ${button(isSoundOn ? 'Tắt âm thanh' : 'Bật âm thanh', isSoundOn ? 'volume' : 'volumeOff', `data-command="unified-audio-toggle" aria-pressed="${isSoundOn}"`, !isSoundOn && hasAudioSource ? 'primary' : (isSoundOn ? 'active-pill' : 'outline'))}
         ${button('Phụ đề', 'captions', `data-command="toggle-cc" aria-pressed="${captionsVisible ? 'true' : 'false'}"`, captionsVisible ? 'active-pill' : 'outline')}
         <span class="caption-lang-pills" role="group" aria-label="Ngôn ngữ phụ đề">
           ${[['vi', 'VI'], ['en', 'EN'], ['both', 'VI+EN']].map(([m, l]) => `<button type="button" class="btn ${captionLangMode === m ? 'active-pill' : 'quiet'} sm" data-caption-lang="${m}" aria-pressed="${captionLangMode === m}">${l}</button>`).join('')}
@@ -1513,7 +1523,7 @@ function stageControls() {
         })())
     : '';
 
-  const remoteListenBtn = !localMediaStream && remoteMediaStream && !isEnded
+  const remoteListenBtn = !localMediaStream && hasRemoteAudio && !isEnded
     ? button(remoteMuted ? 'Nghe luồng phát' : 'Tắt tiếng luồng', remoteMuted ? 'volumeOff' : 'volume', 'data-command="rtc-remote-mute"', remoteMuted ? 'primary' : 'outline')
     : '';
 
@@ -3517,7 +3527,13 @@ function accept(next) {
       try { recognition?.stop(); } catch { }
       recognition = null;
     }
-    if (localMediaStream || pendingBroadcast) stopLocalBroadcast(true);
+    if (localMediaStream || pendingBroadcast || remoteMediaStream || remoteBroadcasterId || peerConnections.size || pendingIce.size) {
+      stopLocalBroadcast(true);
+      remoteMediaStream = null;
+      remoteBroadcasterId = null;
+      remoteBroadcasterMode = null;
+      for (const mediaEl of document.querySelectorAll('video.rtc-video, audio.rtc-audio')) mediaEl.srcObject = null;
+    }
   }
   const newFinalCaption = next.caption?.final && next.caption.id !== prevCaptionId;
   if (next.phase !== prevPhase || (prevCaptionId && !next.caption) ||

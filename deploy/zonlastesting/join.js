@@ -211,6 +211,9 @@ function clearCountdownTimer() {
 }
 
 window.addEventListener('pagehide', clearCountdownTimer);
+window.addEventListener('pageshow', event => {
+  if (event.persisted && activeRoom) renderScheduleAndCountdown(activeRoom);
+});
 
 function showError(msg) {
   errEl.textContent = msg;
@@ -571,11 +574,11 @@ function createFieldMarkup(field, index, prefillName, prefillEmail, savedAnswers
   const options = Array.isArray(field.options) ? field.options : [];
   const reqMark = required ? '<span class="req" aria-hidden="true">*</span>' : '';
   const reqAttr = required ? 'required' : '';
-  const savedVal = savedAnswers[id] != null ? String(savedAnswers[id]) : '';
+  const savedVal = savedAnswers[id] != null ? String(savedAnswers[id]) : null;
   const profileOrgPrefill = (id === 'f_org' || /tổ chức|công ty|đơn vị|trường/i.test(label)) ? (currentUser?.org || '') : '';
   const profilePhonePrefill = (id === 'f_phone' || type === 'tel') ? (currentUser?.phone || '') : '';
   const profileRolePrefill = (/chức vụ|chức danh|vai trò/i.test(label) && !options.length) ? (currentUser?.roleTitle || '') : '';
-  const prefill = savedVal || (id === 'f_name' ? prefillName : id === 'f_email' ? prefillEmail : profileOrgPrefill || profilePhonePrefill || profileRolePrefill);
+  const prefill = savedVal ?? (id === 'f_name' ? prefillName : id === 'f_email' ? prefillEmail : profileOrgPrefill || profilePhonePrefill || profileRolePrefill);
 
   if (type === 'textarea') {
     return `
@@ -671,8 +674,8 @@ function renderRegForm(room, { keepStaffBanner = false, returnTo = null } = {}) 
     ...getSavedRegAnswers(room.id),
     ...(room.myRegistration?.answers || {})
   };
-  const prefillName = savedAnswers.f_name || room.myRegistration?.name || currentUser?.name || getSavedName() || '';
-  const prefillEmail = savedAnswers.f_email || room.myRegistration?.email || currentUser?.email || '';
+  const prefillName = savedAnswers.f_name ?? (room.myRegistration?.name || currentUser?.name || getSavedName() || '');
+  const prefillEmail = savedAnswers.f_email ?? (room.myRegistration?.email || currentUser?.email || '');
   const isApproval = room.accessPolicy === 'approval';
   regEditReturnTarget = returnTo;
 
