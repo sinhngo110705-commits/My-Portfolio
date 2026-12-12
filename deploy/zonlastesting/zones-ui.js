@@ -141,7 +141,7 @@ export function clusterQuestions(questions) {
   return clusters.filter(c => c.items.length > 0);
 }
 
-export function expoView({ state, role, currentUser, expoSubTab, expoCatFilter, leadFilter = 'all', openBoothChatId = '', drafts, esc, icon, button, avatarMarkup }) {
+export function expoView({ state, role, currentUser, expoSubTab, expoCatFilter, leadFilter = 'all', openBoothChatId = '', boothChatAccountId = '', drafts, esc, icon, button, avatarMarkup }) {
   ensureZonesUiStyles();
   const booths = state.partnerBooths || [];
   const boothChats = state.boothChats || {};
@@ -157,6 +157,16 @@ export function expoView({ state, role, currentUser, expoSubTab, expoCatFilter, 
   const items = state.exhibitionItems || [];
   const tab = expoSubTab === 'exhibition' ? 'exhibition' : 'booths';
   const isHost = role === 'host';
+  const canChat = currentUser && !state.previewing;
+  const chatMessages = boothChats[activeChatBooth?.id] || [];
+  const chatThreads = new Map();
+  if (isHost) {
+    for (const message of chatMessages) {
+      if (message.senderRole !== 'host') chatThreads.set(message.threadAccountId, message.senderName);
+    }
+  }
+  const activeThread = chatThreads.has(boothChatAccountId) ? boothChatAccountId : chatThreads.keys().next().value || '';
+  const draftKey = `booth-chat-${activeChatBooth?.id || ''}${isHost && activeThread ? '-' + activeThread : ''}`;
 
   const categories = ['all', ...Array.from(new Set(items.map(i => i.category).filter(Boolean)))];
   const filteredItems = expoCatFilter && expoCatFilter !== 'all'
@@ -198,7 +208,7 @@ export function expoView({ state, role, currentUser, expoSubTab, expoCatFilter, 
           <div class="zone-card-actions">
             <button type="button" class="btn outline sm" data-booth-brochure="${esc(b.id)}">${icon('book', 13)}<span>Xem Brochure</span></button>
             <button type="button" class="btn outline sm" data-booth-video="${esc(b.id)}">${icon('video', 13)}<span>Video</span></button>
-            <button type="button" class="btn ${openBoothChatId === b.id ? 'active-pill' : 'outline'} sm" data-booth-chat-open="${esc(b.id)}">${icon('message', 13)}<span>Chat 1:1${(boothChats[b.id] || []).length ? ` (${boothChats[b.id].length})` : ''}</span></button>
+            ${canChat ? `<button type="button" class="btn ${openBoothChatId === b.id ? 'active-pill' : 'outline'} sm" data-booth-chat-open="${esc(b.id)}">${icon('message', 13)}<span>Chat 1:1${(boothChats[b.id] || []).length ? ` (${boothChats[b.id].length})` : ''}</span></button>` : ''}
             ${b.website ? `<button type="button" class="btn outline sm" data-booth-visit="${esc(b.id)}" data-booth-url="${esc(b.website)}">${icon('external', 13)}<span>Web</span></button>` : ''}
             ${role !== 'host' ? `<button type="button" class="btn ${myLead?.type === 'consult' ? 'active-pill' : 'primary'} sm" data-booth-consult="${esc(b.id)}">${icon('calendar', 13)}<span>${myLead?.type === 'consult' ? 'Đã đặt tư vấn ✓' : 'Đặt lịch tư vấn 1:1'}</span></button>` : ''}
           </div>
@@ -209,12 +219,15 @@ export function expoView({ state, role, currentUser, expoSubTab, expoCatFilter, 
       ${isHost ? button('Tạo gian hàng đối tác đầu tiên', 'plus', 'data-command="open-booth-modal"', 'primary sm') : ''}
     </div>`}
 
-    ${activeChatBooth ? renderBoothChatDrawer({
+    ${activeChatBooth && canChat ? renderBoothChatDrawer({
       booth: activeChatBooth,
-      messages: boothChats[activeChatBooth.id] || [],
+      messages: isHost ? chatMessages.filter(message => message.threadAccountId === activeThread) : chatMessages,
+      chatThreads,
+      threadAccountId: activeThread,
       role,
       currentUser,
-      draft: drafts?.get?.(`booth-chat-${activeChatBooth.id}`) || '',
+      draftKey,
+      draft: drafts?.get?.(draftKey) || '',
       esc,
       icon,
       button,

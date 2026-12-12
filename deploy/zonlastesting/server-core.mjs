@@ -36,6 +36,7 @@ export function createZonlasApp({
   const codeIndex = new Map();
   const pendingUploads = new Map(storage.listUploads());
   let activeTranslations = 0;
+  const translationWaiters = [];
 
   const ALLOWED_EMOJIS = new Set(['❤️', '👏', '🔥', '💡', '🎉']);
   const ALLOWED_FIELD_TYPES = new Set(['text', 'email', 'tel', 'textarea', 'select', 'radio', 'checkbox']);
@@ -298,12 +299,16 @@ export function createZonlasApp({
     res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=${cookiePath}; HttpOnly; SameSite=Lax; Max-Age=0${cookieSecurity}`);
   }
 
+  function sessionExpiry(session) {
+    return session?.expiresAt ?? (Number(session?.createdAt) || 0) + SESSION_MAX_AGE_MS;
+  }
+
   function currentUser(req) {
     const token = sessionToken(req);
     if (!token) return null;
     const sess = /^[a-f0-9]{48}$/.test(token) ? storage.getSession(token) : null;
     if (!sess?.accountId) return null;
-    if ((sess.expiresAt ?? (Number(sess.createdAt) || 0) + SESSION_MAX_AGE_MS) <= Date.now()) {
+    if (sessionExpiry(sess) <= Date.now()) {
       storage.deleteSession(token);
       return null;
     }
@@ -880,7 +885,7 @@ export function createZonlasApp({
     return new RequestError(403, message, {
       requiresRegistration: true,
       requiresAuth: !user,
-      regStatus: reg?.status || null,
+      regStatus: reg ? admissionStatus(room, reg) : null,
       accessPolicy: room.accessPolicy || 'open',
       roomCode: room.code,
       roomTitle: room.title
@@ -932,11 +937,14 @@ export function createZonlasApp({
       throw denyRoomAccess(room, user, 'Phòng sự kiện riêng tư — vui lòng đăng nhập bằng tài khoản đã đăng ký sự kiện này.');
     }
     const reg = findRegistrantForUser(room, user);
-    if (reg && (reg.status || 'approved') === 'approved') {
+    if (reg && admissionStatus(room, reg) === 'approved') {
       return { role: 'audience', staffRole: 'audience', isOwner: false, preview: false, user };
     }
+    const awaitingPayment = reg && reg.status !== 'rejected' && room.regForm?.paidTicket && !reg.paid;
     const message = !reg
       ? 'Phòng sự kiện riêng tư — chỉ tài khoản đã đăng ký sự kiện này mới được tham gia.'
+      : awaitingPayment
+        ? 'Vé đang chờ Ban tổ chức xác nhận thanh toán.'
       : reg.status === 'pending'
         ? 'Đăng ký của bạn đang chờ Ban tổ chức phê duyệt.'
         : 'Đăng ký của bạn chưa được Ban tổ chức chấp thuận.';
@@ -1049,20 +1057,25 @@ export function createZonlasApp({
 
   const SEALED_PHASES = new Set(['ready', 'rehearsal']);
 
+  function admissionStatus(room, registrant) {
+    const status = registrant.status || 'approved';
+    return status === 'approved' && room.regForm?.paidTicket && !registrant.paid ? 'pending' : status;
+  }
+
   function myRegistrationOf(room, user) {
     const reg = findRegistrantForUser(room, user);
-    return reg
-      ? {
-          id: reg.id,
-          ticketCode: reg.ticketCode,
-          name: reg.name,
-          email: reg.email,
-          status: reg.status || 'approved',
-          checkedIn: Boolean(reg.checkedIn),
-          checkedInAt: reg.checkedInAt || null,
-          paid: Boolean(reg.paid)
-        }
-      : null;
+    if (!reg) return null;
+    const status = admissionStatus(room, reg);
+    return {
+      id: reg.id,
+      ticketCode: reg.ticketCode,
+      name: reg.name,
+      email: reg.email,
+      status,
+      checkedIn: status === 'approved' && Boolean(reg.checkedIn),
+      checkedInAt: status === 'approved' ? reg.checkedInAt || null : null,
+      paid: Boolean(reg.paid)
+    };
   }
 
   function publicRegForm(regForm, showBank) {
@@ -1086,6 +1099,21 @@ export function createZonlasApp({
     };
   }
 
+  function boothChatAccount(message) {
+    return message.threadAccountId || (['audience', 'speaker'].includes(message.senderRole) ? message.accountId : null);
+  }
+
+  function visibleBoothChats(chats, ctx) {
+    if (!ctx.user || ctx.preview) return {};
+    return Object.fromEntries(Object.entries(chats || {}).map(([id, messages]) => [
+      id, messages.flatMap(message => {
+        const threadAccountId = boothChatAccount(message);
+        if (!threadAccountId || (ctx.role !== 'host' && threadAccountId !== ctx.user.id)) return [];
+        return [{ ...message, threadAccountId }];
+      })
+    ]));
+  }
+
   function snapshot(room, ctx) {
     const { role, user } = ctx;
     const voter = ctx.identity ?? null;
@@ -1096,7 +1124,7 @@ export function createZonlasApp({
     const {
       keys, poll, questions, registrants, quiz, staff, slideNotes, backstageMessages, directorCue,
       pollQueue, raisedHands, readiness, ownerId, ownerEmail,
-      partnerLeads, networkingConnections, luckyDrawHistory, speedNetworking,
+      partnerLeads, networkingConnections, luckyDrawHistory, speedNetworking, boothChats,
       ...shared
     } = room;
     const presence = presenceFor(room.id);
@@ -1199,7 +1227,7 @@ export function createZonlasApp({
         liked: Boolean(voter && Array.isArray(likes) && likes.includes(voter))
       })),
       luckyDraw: visible ? (room.luckyDraw || null) : null,
-      boothChats: room.boothChats || {},
+      boothChats: visibleBoothChats(boothChats, ctx),
       resources: room.resources || [],
       zoneOccupancy: getZoneOccupancy(room.id),
       speedNetworking: {
@@ -1249,6 +1277,7 @@ export function createZonlasApp({
   }
 
   function closeClient(roomId, client, reason) {
+    dropClient(roomId, client);
     try {
       if (reason && !client.res.writableEnded && !client.res.destroyed) {
         client.res.write(`event: ${reason}\ndata: {}\n\n`);
@@ -1257,13 +1286,16 @@ export function createZonlasApp({
     } catch {
       // Ignore errors while closing an already broken stream.
     }
-    dropClient(roomId, client);
   }
 
   function writeClient(roomId, client, frame) {
     const { res } = client;
     if (res.writableEnded || res.destroyed) {
       dropClient(roomId, client);
+      return false;
+    }
+    if (client.sessionToken && client.sessionExpiresAt <= Date.now()) {
+      if (!client.sessionClosing) closeClient(roomId, client, 'revoked');
       return false;
     }
     try {
@@ -1291,6 +1323,19 @@ export function createZonlasApp({
     } catch {
       return false;
     }
+  }
+
+  function revokeSessionStreams(token) {
+    const revoked = [];
+    for (const [roomId, clients] of streams) {
+      for (const client of clients) {
+        if (client.sessionToken !== token) continue;
+        client.sessionExpiresAt = 0;
+        client.sessionClosing = true;
+        revoked.push([roomId, client]);
+      }
+    }
+    for (const [roomId, client] of revoked) closeClient(roomId, client, 'revoked');
   }
 
   function broadcast(room) {
@@ -1334,7 +1379,10 @@ export function createZonlasApp({
   }
 
   async function translateSavedCaption(roomId, caption) {
+    if (activeTranslations < 4) activeTranslations++;
+    else await new Promise(resolve => translationWaiters.push(resolve));
     try {
+      if (!rooms.get(roomId)?.transcript?.some(line => line.id === caption.id)) return;
       const result = await translateCaption(caption.text, caption.lang);
       const translated = typeof result === 'string' ? clean(result, 700) : '';
       if (!translated) return;
@@ -1351,7 +1399,9 @@ export function createZonlasApp({
     } catch {
       console.warn('Zonlas caption translation temporarily unavailable');
     } finally {
-      activeTranslations--;
+      const next = translationWaiters.shift();
+      if (next) next();
+      else activeTranslations--;
     }
   }
 
@@ -1546,10 +1596,7 @@ export function createZonlasApp({
         next.caption = caption;
         next.transcript = [...(next.transcript || []), caption].slice(-300);
         const saved = commit(next);
-        if (translateCaption && activeTranslations < 4) {
-          activeTranslations++;
-          waitUntil(translateSavedCaption(room.id, caption));
-        }
+        if (translateCaption) waitUntil(translateSavedCaption(room.id, caption));
         return saved;
       }
       broadcastEvent(room.id, 'caption', caption);
@@ -1962,6 +2009,9 @@ export function createZonlasApp({
       return room;
     }
     if (input.action === 'booth-chat-send') {
+      if (!user || ctx.preview) {
+        throw new RequestError(403, 'Cần đăng nhập vào sự kiện để chat 1:1.');
+      }
       const boothId = clean(input.boothId, 40);
       const booth = (next.partnerBooths || []).find(b => b.id === boothId);
       if (!booth) throw new RequestError(404, 'Không tìm thấy gian hàng đối tác.');
@@ -1969,10 +2019,15 @@ export function createZonlasApp({
       if (!text) throw new RequestError(400, 'Nhập nội dung trao đổi với gian hàng.');
       if (!next.boothChats || typeof next.boothChats !== 'object') next.boothChats = {};
       const list = Array.isArray(next.boothChats[boothId]) ? next.boothChats[boothId] : [];
+      const threadAccountId = role === 'host' ? clean(input.threadAccountId, 32) : user.id;
+      if (role === 'host' && (!threadAccountId || !list.some(message => boothChatAccount(message) === threadAccountId))) {
+        throw new RequestError(400, 'Chọn cuộc trò chuyện với khách tham dự trước khi gửi.');
+      }
       next.boothChats[boothId] = [
         ...list,
         {
           id: random(6),
+          threadAccountId,
           accountId: user?.id || null,
           senderName: displayName(),
           senderRole: role,
@@ -2362,20 +2417,20 @@ export function createZonlasApp({
         if ('status' in input) {
           if (!['approved', 'pending', 'rejected'].includes(input.status)) throw new RequestError(400, 'Trạng thái đăng ký không hợp lệ.');
           target.status = input.status;
-          if (input.status === 'rejected') {
-            target.checkedIn = false;
-            target.checkedInAt = null;
-          }
         }
         if ('paid' in input) target.paid = Boolean(input.paid);
         if ('checkedIn' in input) {
           const flag = Boolean(input.checkedIn);
-          if (flag && target.status === 'rejected') {
-            throw new RequestError(409, 'Vé này đã bị từ chối, không thể check-in.');
+          if (flag && admissionStatus(next, target) !== 'approved') {
+            throw new RequestError(409, 'Vé chưa đủ điều kiện check-in.');
           }
           if (flag && !target.checkedIn) target.checkedInAt = Date.now();
           if (!flag) target.checkedInAt = null;
           target.checkedIn = flag;
+        }
+        if (admissionStatus(next, target) !== 'approved') {
+          target.checkedIn = false;
+          target.checkedInAt = null;
         }
         break;
       }
@@ -2384,7 +2439,7 @@ export function createZonlasApp({
         if (!code) throw new RequestError(400, 'Nhập mã vé cần check-in.');
         const target = (next.registrants || []).find(r => String(r.ticketCode || '').toUpperCase() === code);
         if (!target) throw new RequestError(404, 'Không tìm thấy vé với mã này.');
-        if (target.status === 'rejected') throw new RequestError(409, 'Vé này đã bị từ chối, không thể check-in.');
+        if (admissionStatus(next, target) !== 'approved') throw new RequestError(409, 'Vé chưa đủ điều kiện check-in.');
         const already = Boolean(target.checkedIn);
         if (!already) {
           target.checkedIn = true;
@@ -3351,7 +3406,9 @@ export function createZonlasApp({
     res.end(req.method === 'HEAD' ? undefined : content);
   }
 
-  function subscribe(res, room, ctx) {
+  function subscribe(req, res, room, ctx) {
+    const token = ctx.user ? sessionToken(req) : '';
+    const expiresAt = token ? sessionExpiry(storage.getSession(token)) : null;
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -3373,6 +3430,8 @@ export function createZonlasApp({
       voter: ctx.voter,
       identity: ctx.identity,
       user: ctx.user,
+      sessionToken: token,
+      sessionExpiresAt: expiresAt,
       key: ctx.key,
       requested: ctx.requested,
       timer: null
@@ -3489,7 +3548,8 @@ export function createZonlasApp({
       ].slice(0, 500);
     }
     commit(next);
-    return { ticketCode, name, email, status, paid, checkedIn, roomId: room.id, code: room.code };
+    const effectiveStatus = admissionStatus(room, { status, paid });
+    return { ticketCode, name, email, status: effectiveStatus, paid, checkedIn: effectiveStatus === 'approved' && checkedIn, roomId: room.id, code: room.code };
   }
 
   function linkPendingAccountBindings(account) {
@@ -3714,7 +3774,10 @@ export function createZonlasApp({
 
       if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
         const token = sessionToken(req);
-        if (/^[a-f0-9]{48}$/.test(token)) storage.deleteSession(token);
+        if (/^[a-f0-9]{48}$/.test(token)) {
+          storage.deleteSession(token);
+          revokeSessionStreams(token);
+        }
         clearSessionCookie(res);
         return json(res, { ok: true }, 200, req);
       }
@@ -3860,7 +3923,7 @@ export function createZonlasApp({
         }
         const ctx = buildCtx(room, req, url);
         const { role, voter } = ctx;
-        if (operation === 'stream' && req.method === 'GET') return subscribe(res, room, ctx);
+        if (operation === 'stream' && req.method === 'GET') return subscribe(req, res, room, ctx);
         if (operation === 'signal' && req.method === 'POST') {
           if (!voter) throw new RequestError(400, 'Thiếu định danh kết nối.');
           const input = await readJSON(req);

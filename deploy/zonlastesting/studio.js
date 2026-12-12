@@ -108,6 +108,7 @@ let networkSubTab = 'networking';
 let networkSearch = '';
 let networkTypeFilter = 'all';
 let openBoothChatId = '';
+let boothChatAccountId = '';
 let captionLangMode = 'vi';
 let transcriptQuery = '';
 let transcriptSpeakerFilter = '';
@@ -2643,6 +2644,7 @@ function registrantsTableMarkup(registrants, draft) {
       <tbody>
         ${filtered.map(item => {
           const st = item.status || 'approved';
+          const canCheckIn = st === 'approved' && (!state.regForm?.paidTicket || item.paid);
           const extraEntries = Object.entries(item.answers || {})
             .filter(([k]) => k !== 'f_name' && k !== 'f_email' && k !== 'invitedByHost')
             .map(([, v]) => Array.isArray(v) ? v.join(', ') : String(v))
@@ -2670,7 +2672,7 @@ function registrantsTableMarkup(registrants, draft) {
                 ${st !== 'approved' ? button('Duyệt', 'check', `data-reg-id="${esc(item.id)}" data-reg-op="approve"`, 'primary sm') : ''}
                 ${st !== 'rejected' ? button('Từ chối', 'x', `data-reg-id="${esc(item.id)}" data-reg-op="reject"`, 'outline sm') : ''}
                 ${draft.paidTicket ? button(item.paid ? 'Bỏ đánh dấu đã trả' : 'Xác nhận đã trả', 'ticket', `data-reg-id="${esc(item.id)}" data-reg-op="toggle-paid"`, 'outline sm') : ''}
-                ${st !== 'rejected' ? button(item.checkedIn ? 'Hủy Check-in' : 'Check-in', 'checkCircle', `data-reg-id="${esc(item.id)}" data-reg-op="toggle-checkin"`, item.checkedIn ? 'active-pill sm' : 'outline sm') : ''}
+                ${canCheckIn || item.checkedIn ? button(item.checkedIn ? 'Hủy Check-in' : 'Check-in', 'checkCircle', `data-reg-id="${esc(item.id)}" data-reg-op="toggle-checkin"`, item.checkedIn ? 'active-pill sm' : 'outline sm') : ''}
               </div>
             </td>
           </tr>`;
@@ -3370,7 +3372,7 @@ function render() {
   if (view === 'expo') {
     const expoChanged = lastPaintedExpoTab !== null && lastPaintedExpoTab !== expoSubTab;
     lastPaintedExpoTab = expoSubTab;
-    mount('expo-body', expoView({ state, role, currentUser, expoSubTab, expoCatFilter, leadFilter, openBoothChatId, drafts, esc, icon, button, avatarMarkup }));
+    mount('expo-body', expoView({ state, role, currentUser, expoSubTab, expoCatFilter, leadFilter, openBoothChatId, boothChatAccountId, drafts, esc, icon, button, avatarMarkup }));
     if (expoChanged) window.__zonlasReveal?.(document.querySelector('#expo-body .zone-card-grid, #expo-body .lead-table-wrap, #expo-body > section, #expo-body'), 'zl-panel-enter');
     return;
   }
@@ -4683,17 +4685,19 @@ document.addEventListener('click', async event => {
   }
   if (data.boothChatOpen) {
     openBoothChatId = openBoothChatId === data.boothChatOpen ? '' : data.boothChatOpen;
+    boothChatAccountId = '';
     render();
-    document.querySelector(`[data-draft="booth-chat-${openBoothChatId}"]`)?.focus();
+    document.querySelector('.booth-chat-form input[name="text"]')?.focus();
     return;
   }
   if (data.boothChatClose) {
     openBoothChatId = '';
+    boothChatAccountId = '';
     render();
     return;
   }
   if (data.boothQuick) {
-    const inp = document.querySelector(`[data-draft="booth-chat-${openBoothChatId}"]`);
+    const inp = document.querySelector('.booth-chat-form input[name="text"]');
     if (inp) {
       inp.value = data.boothQuick;
       drafts.set(inp.dataset.draft, data.boothQuick);
@@ -5158,6 +5162,12 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
+  if (target.id === 'booth-chat-thread') {
+    boothChatAccountId = target.value;
+    render();
+    document.getElementById('booth-chat-thread')?.focus();
+    return;
+  }
   if (target.id === 'caption-source-language') {
     speechLang = target.value === 'en-US' ? 'en-US' : 'vi-VN';
     return;
@@ -5184,7 +5194,7 @@ document.addEventListener('change', async event => {
   }
   if (target.id === 'lead-filter-select') {
     leadFilter = target.value;
-    mount('expo-body', expoView({ state, role, currentUser, expoSubTab, expoCatFilter, leadFilter, openBoothChatId, drafts, esc, icon, button, avatarMarkup }));
+    mount('expo-body', expoView({ state, role, currentUser, expoSubTab, expoCatFilter, leadFilter, openBoothChatId, boothChatAccountId, drafts, esc, icon, button, avatarMarkup }));
     document.getElementById('lead-filter-select')?.focus();
     return;
   }
@@ -5463,8 +5473,8 @@ document.addEventListener('submit', async event => {
       form.reset();
       return;
     }
-    if (type === 'booth-chat' && await act('booth-chat-send', { boothId: fields.boothId, text: fields.text })) {
-      clearDraft(`booth-chat-${fields.boothId}`);
+    if (type === 'booth-chat' && await act('booth-chat-send', { boothId: fields.boothId, threadAccountId: fields.threadAccountId, text: fields.text })) {
+      clearDraft(form.elements.text.dataset.draft);
       form.reset();
       return;
     }
@@ -5772,7 +5782,7 @@ async function boot() {
         const data = JSON.parse(event.data);
         if (data?.error) msg = data.error;
       } catch { }
-      try { stream?.close(); } catch { }
+      cleanupStudio();
       renderPrivateGate({
         badge: 'QUYỀN TRUY CẬP ĐÃ THAY ĐỔI',
         title: 'Phiên truy cập đã kết thúc',

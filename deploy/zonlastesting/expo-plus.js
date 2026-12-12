@@ -786,6 +786,9 @@ export function renderBoothChatDrawer({
   messages = [],
   role = 'audience',
   currentUser = null,
+  chatThreads = new Map(),
+  threadAccountId = '',
+  draftKey,
   draft = '',
   esc = defaultEsc,
   icon,
@@ -816,7 +819,7 @@ export function renderBoothChatDrawer({
           avatarColor: m.avatarColor
         }, { size: 28 });
         const timeStr = formatTime(m.at || m.createdAt);
-        const repBadge = (m.isBoothRep || m.role === 'host')
+        const repBadge = (m.isBoothRep || m.senderRole === 'host')
           ? `<span class="status-chip ok">Đại diện</span>`
           : '';
 
@@ -836,7 +839,7 @@ export function renderBoothChatDrawer({
           </div>
         </div>`;
       }).join('')
-    : `<p class="interaction-note" style="margin:6px 0;">Chưa có tin nhắn nào với <strong>${esc(booth.name || 'gian hàng')}</strong>. Hãy đặt câu hỏi hoặc chọn gợi ý nhanh bên dưới để trao đổi 1:1.</p>`;
+    : `<p class="interaction-note" style="margin:6px 0;">${role === 'host' ? 'Chưa có khách nào nhắn tin cho gian hàng.' : 'Chưa có tin nhắn. Bạn có thể gửi câu hỏi cho gian hàng.'}</p>`;
 
   const quickChipsHtml = role !== 'host'
     ? `<div class="booth-chat-quick" aria-label="Gợi ý câu hỏi nhanh">
@@ -855,15 +858,19 @@ export function renderBoothChatDrawer({
         ${ic('x', 16)}
       </button>
     </div>
+    ${role === 'host' && chatThreads.size ? `<label>Khách tham dự <select id="booth-chat-thread">
+      ${[...chatThreads].map(([id, name]) => `<option value="${esc(id)}" ${id === threadAccountId ? 'selected' : ''}>${esc(name || 'Khách tham dự')}</option>`).join('')}
+    </select></label>` : ''}
     <div class="booth-chat-messages">
       ${msgHtml}
     </div>
     ${quickChipsHtml}
-    <form class="booth-chat-form" data-form="booth-chat">
+    ${role !== 'host' || threadAccountId ? `<form class="booth-chat-form" data-form="booth-chat">
       <input type="hidden" name="boothId" value="${esc(booth.id || '')}">
-      <input type="text" name="text" data-draft="booth-chat-${esc(booth.id || '')}" value="${esc(draft || '')}" maxlength="400" autocomplete="off" placeholder="Nhắn trực tiếp cho ${esc(booth.name || 'gian hàng')}..." required>
+      ${threadAccountId ? `<input type="hidden" name="threadAccountId" value="${esc(threadAccountId)}">` : ''}
+      <input type="text" name="text" data-draft="${esc(draftKey || `booth-chat-${booth.id || ''}`)}" value="${esc(draft || '')}" maxlength="400" autocomplete="off" placeholder="${role === 'host' ? 'Trả lời khách tham dự…' : 'Nhắn tin cho gian hàng…'}" required>
       <button type="submit" class="btn primary sm">${ic('send', 14)}<span>Gửi</span></button>
-    </form>
+    </form>` : ''}
   </section>`;
 }
 

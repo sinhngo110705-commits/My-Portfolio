@@ -730,15 +730,18 @@ function renderRegForm(room, { keepStaffBanner = false, returnTo = null } = {}) 
 
 function renderPendingCard(reg, room) {
   const isRejected = reg.status === 'rejected';
+  const awaitsPayment = !isRejected && room.regForm?.paidTicket && !reg.paid;
   pendingCard.classList.toggle('is-rejected', isRejected);
-  pendingStatusPill.textContent = isRejected ? '✕ Chưa được duyệt' : '⏳ Chờ duyệt';
+  pendingStatusPill.textContent = isRejected ? '✕ Chưa được duyệt' : awaitsPayment ? '⏳ Chờ xác nhận thanh toán' : '⏳ Chờ duyệt';
   pendingHeadline.textContent = isRejected
     ? 'Đăng ký chưa được phê duyệt'
-    : 'Đã nhận đăng ký · Đang chờ BTC duyệt';
+    : awaitsPayment ? 'Đã nhận đăng ký · Chờ xác nhận thanh toán' : 'Đã nhận đăng ký · Đang chờ BTC duyệt';
   pendingTicketCode.textContent = reg.ticketCode || '—';
   pendingDesc.textContent = isRejected
     ? 'Đăng ký của bạn chưa được phê duyệt. Vui lòng liên hệ Ban tổ chức.'
-    : 'Ban tổ chức đang xem xét yêu cầu của bạn. Bấm kiểm tra lại khi được duyệt.';
+    : awaitsPayment
+      ? 'Vé được mở sau khi Ban tổ chức xác nhận thanh toán. Liên hệ BTC nếu bạn cần hướng dẫn chuyển khoản.'
+      : 'Ban tổ chức đang xem xét yêu cầu của bạn. Bấm kiểm tra lại khi được duyệt.';
   pendingAttendee.textContent = reg.name || currentUser?.name || 'Khách tham dự';
   pendingEvent.textContent = room.title || 'Sự kiện Zonlas';
   pendingRoomCode.textContent = room.code || '—';
