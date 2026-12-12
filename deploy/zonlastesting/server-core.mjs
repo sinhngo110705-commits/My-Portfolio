@@ -1066,11 +1066,16 @@ export function createZonlasApp({
     const reg = findRegistrantForUser(room, user);
     if (!reg) return null;
     const status = admissionStatus(room, reg);
+    const storedAnswers = reg.answers || {};
+    const answers = Object.fromEntries((room.regForm?.fields || [])
+      .filter(field => Object.hasOwn(storedAnswers, field.id))
+      .map(field => [field.id, storedAnswers[field.id]]));
     return {
       id: reg.id,
       ticketCode: reg.ticketCode,
       name: reg.name,
       email: reg.email,
+      answers,
       status,
       checkedIn: status === 'approved' && Boolean(reg.checkedIn),
       checkedInAt: status === 'approved' ? reg.checkedInAt || null : null,
@@ -2615,6 +2620,7 @@ export function createZonlasApp({
         Object.assign(next, { notes: clean(input.notes, 12000), published: Boolean(input.published) });
         break;
       case 'reg-form-save': {
+        const enabled = Boolean(input.enabled);
         const rawFields = Array.isArray(input.fields) ? input.fields.slice(0, 12) : [];
         const usedIds = new Set();
         const fields = rawFields
@@ -2633,7 +2639,11 @@ export function createZonlasApp({
             const options = ['select', 'radio', 'checkbox'].includes(type)
               ? rawOpts.slice(0, 12).map(o => clean(o, 80)).filter(Boolean)
               : [];
-            return { id, label, type, required: Boolean(item?.required), options };
+            const required = Boolean(item?.required);
+            if (enabled && required && (type === 'select' || type === 'radio') && !options.length) {
+              throw new RequestError(400, `Thêm ít nhất một lựa chọn cho mục "${label}".`);
+            }
+            return { id, label, type, required, options };
           })
           .filter(Boolean);
         if (!fields.length) throw new RequestError(400, 'Form đăng ký cần ít nhất một câu hỏi có tiêu đề.');
@@ -2644,7 +2654,7 @@ export function createZonlasApp({
           throw new RequestError(400, 'Nhập giá vé và thông tin tài khoản nhận chuyển khoản của Ban tổ chức.');
         }
         next.regForm = {
-          enabled: Boolean(input.enabled),
+          enabled,
           headline: clean(input.headline, 120) || 'Đăng ký tham dự sự kiện',
           description: clean(input.description, 320),
           requireOptIn: Boolean(input.requireOptIn),
@@ -3292,6 +3302,10 @@ export function createZonlasApp({
     return { latest, ctx };
   }
 
+  function deckUploadExpired(upload) {
+    return !Number.isFinite(upload.createdAt) || Date.now() - upload.createdAt >= uploadLifetime;
+  }
+
   function initDeckBatch(room, role, input) {
     if (role !== 'host') throw new RequestError(403, 'Chỉ người điều phối được tải slide.');
     if (room.phase === 'ended' || room.published) throw new RequestError(409, 'Chỉ thay slide khi buổi chưa kết thúc và chưa công bố tài liệu.');
@@ -3301,8 +3315,8 @@ export function createZonlasApp({
     }
     const uploadId = random();
     for (const [id, upload] of pendingUploads) {
-      if (Date.now() - upload.createdAt > uploadLifetime) {
-        files.deleteTree([upload.roomId, id].join('/'));
+      if (deckUploadExpired(upload)) {
+        if (rooms.get(upload.roomId)?.deck?.id !== id) files.deleteTree([upload.roomId, id].join('/'));
         storage.deleteUpload(id);
         pendingUploads.delete(id);
       }
@@ -3322,30 +3336,37 @@ export function createZonlasApp({
   async function uploadDeckPage(req, room, role, url) {
     if (role !== 'host') throw new RequestError(403, 'Chỉ người điều phối được tải slide.');
     const uploadId = url.searchParams.get('uploadId') || '';
-    const index = Number(url.searchParams.get('index'));
+    const rawIndex = url.searchParams.get('index');
+    const index = /^\d+$/.test(rawIndex || '') ? Number(rawIndex) : NaN;
     const session = pendingUploads.get(uploadId);
-    if (!session || session.roomId !== room.id) throw new RequestError(404, 'Phiên tải slide không tồn tại hoặc đã hết hạn.');
+    if (!session || session.roomId !== room.id || deckUploadExpired(session)) {
+      throw new RequestError(404, 'Phiên tải slide không tồn tại hoặc đã hết hạn.');
+    }
     if (!Number.isInteger(index) || index < 0 || index >= session.totalPages) throw new RequestError(400, 'Số trang slide không hợp lệ.');
     const bytes = await readBody(req, 6 * 1024 * 1024);
     const kind = kindOf(bytes);
     if (!['png', 'jpg', 'webp'].includes(kind)) throw new RequestError(415, 'Mỗi trang slide cần là ảnh PNG, JPG hoặc WebP.');
     const filename = `page-${String(index + 1).padStart(2, '0')}.${kind}`;
     activeDeckHost(req, room.id);
-    if (pendingUploads.get(uploadId) !== session || Date.now() - session.createdAt > uploadLifetime) {
+    if (pendingUploads.get(uploadId) !== session || deckUploadExpired(session)) {
       throw new RequestError(409, 'Phiên tải slide đã kết thúc.');
     }
     files.write([room.id, uploadId, filename].join('/'), bytes);
-    session.pages[index] = filename;
-    storage.saveUpload(uploadId, session);
+    const pages = session.pages.slice();
+    pages[index] = filename;
+    storage.saveUpload(uploadId, { ...session, pages });
+    session.pages = pages;
     return { ok: true, index, file: filename };
   }
 
-  function commitDeckBatch(room, role, input) {
+  function commitDeckBatch(latest, role, input) {
     if (role !== 'host') throw new RequestError(403, 'Chỉ người điều phối được tải slide.');
     const uploadId = clean(input.uploadId, 32);
+    if (uploadId && latest.deck?.id === uploadId) return latest;
     const session = pendingUploads.get(uploadId);
-    if (!session || session.roomId !== room.id) throw new RequestError(404, 'Không tìm thấy phiên tải slide.');
-    const latest = find(room.id);
+    if (!session || session.roomId !== latest.id || deckUploadExpired(session)) {
+      throw new RequestError(404, 'Không tìm thấy phiên tải slide hoặc phiên đã hết hạn.');
+    }
     if (latest.phase === 'ended' || latest.published) throw new RequestError(409, 'Sự kiện đã kết thúc hoặc tài liệu đã được công bố.');
     if (session.pages.some(page => !page)) throw new RequestError(400, 'Vẫn còn trang slide chưa được tải lên đủ.');
     const deckName = clean(input.name, 100) || session.name;
@@ -3462,11 +3483,12 @@ export function createZonlasApp({
     if (existingIdx === -1 && current.length >= 500) {
       throw new RequestError(409, 'Danh sách đăng ký đã đạt giới hạn 500 người.');
     }
-    const answers = {};
+    const formEnabled = Boolean(room.regForm?.enabled);
+    const answers = formEnabled ? {} : { ...current[existingIdx]?.answers };
     let optIn = Boolean(input.optIn);
-    let name = user.name;
+    let name = clean(input.name, 80) || user.name || 'Khách tham dự';
     let email = user.email;
-    if (room.regForm?.enabled) {
+    if (formEnabled) {
       const rawAnswers = input.answers && typeof input.answers === 'object' && !Array.isArray(input.answers) ? input.answers : {};
       const fields = room.regForm.fields || [];
       for (const field of fields) {
@@ -3492,7 +3514,7 @@ export function createZonlasApp({
       }
       const nameField = fields.find(f => f.id === 'f_name') || fields.find(f => f.type === 'text');
       const emailField = fields.find(f => f.id === 'f_email') || fields.find(f => f.type === 'email');
-      name = (nameField && clean(answers[nameField.id], 80)) || clean(input.name, 80) || user.name || 'Khách tham dự';
+      name = (nameField && clean(answers[nameField.id], 80)) || name;
       email = (emailField && clean(answers[emailField.id], 120)) || clean(input.email, 120) || user.email || '';
     } else {
       optIn = Boolean(input.optIn ?? true);
@@ -3592,7 +3614,7 @@ export function createZonlasApp({
         throw new RequestError(403, 'Yêu cầu phải được gửi từ trang Zonlas.');
       }
 
-      if (req.method === 'GET' && url.pathname === '/api/server-info') {
+      if (['GET', 'HEAD'].includes(req.method) && url.pathname === '/api/server-info') {
         return json(res, serverInfo(url), 200, req);
       }
 
@@ -3623,7 +3645,7 @@ export function createZonlasApp({
         return res.end(body);
       }
 
-      if (req.method === 'GET' && url.pathname === '/api/auth/me') {
+      if (['GET', 'HEAD'].includes(req.method) && url.pathname === '/api/auth/me') {
         return json(res, { user: publicUser(currentUser(req)) }, 200, req);
       }
 
@@ -3807,7 +3829,7 @@ export function createZonlasApp({
               ...publicSummary(room),
               isPrivate: true,
               access,
-              regStatus: reg ? (reg.status || 'approved') : null,
+              regStatus: reg ? admissionStatus(room, reg) : null,
               hostKey: isOwner ? room.keys.host : undefined,
               ticketCode: reg?.ticketCode || null
             };
@@ -3988,7 +4010,9 @@ export function createZonlasApp({
         }
         if (operation === 'deck-commit' && req.method === 'POST') {
           const input = await readJSON(req);
-          return json(res, snapshot(commitDeckBatch(activeDeckHost(req, roomId).latest, role, input), ctx), 200, req);
+          const latest = find(roomId);
+          const freshCtx = buildCtx(latest, req, url);
+          return json(res, snapshot(commitDeckBatch(latest, freshCtx.role, input), freshCtx), 200, req);
         }
         if (operation === 'file' && ['GET', 'HEAD'].includes(req.method)) {
           if (role === 'audience' && room.phase !== 'live' && !(room.phase === 'ended' && room.published)) {

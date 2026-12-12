@@ -64,6 +64,12 @@ function addZonlasHeaders(headers) {
   headers.set('X-Frame-Options', 'SAMEORIGIN');
 }
 
+function redirectPage(location, status) {
+  const headers = new Headers({ Location: location });
+  addZonlasHeaders(headers);
+  return new Response(null, { status, headers });
+}
+
 function responseAdapter(method, resolve) {
   const headers = new Headers();
   addZonlasHeaders(headers);
@@ -204,7 +210,7 @@ export async function serveZonlas(request, env, { basePath = '', cleanAssetUrls 
   const url = new URL(request.url);
   if (basePath && url.pathname === basePath) {
     url.pathname += '/';
-    return Response.redirect(url, 308);
+    return redirectPage(url.href, 308);
   }
   const path = url.pathname.slice(basePath.length);
   if (path.startsWith('/api/') || path.startsWith('/r/')) {
@@ -214,6 +220,14 @@ export async function serveZonlas(request, env, { basePath = '', cleanAssetUrls 
     const headers = new Headers({ Allow: 'GET, HEAD' });
     addZonlasHeaders(headers);
     return new Response(null, { status: 405, headers });
+  }
+
+  // Canonicalize known page URLs before discarding query strings for asset lookup.
+  if (cleanAssetUrls) {
+    const canonicalPath = path.replace(/(?:\.html)?\/?$/, '');
+    if (canonicalPath !== path && pageAliases.has(canonicalPath)) {
+      return redirectPage(basePath + canonicalPath + url.search, 307);
+    }
   }
 
   const room = url.searchParams.get('r') || url.searchParams.get('room') || '';

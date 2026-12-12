@@ -158,6 +158,7 @@ let meterSnapshot = {
 // WebRTC state
 let localMediaStream = null;
 let localMediaMode = null;
+let pendingBroadcast = null;
 let micEnabled = true;
 let camEnabled = true;
 let remoteMediaStream = null;
@@ -861,13 +862,13 @@ function sendSignal(to, kind, data) {
   post(pathTo('signal'), { to: to || 'all', kind, data }).catch(() => { });
 }
 
-function closePeer(peerId) {
+function closePeer(peerId, { keepPendingIce = false } = {}) {
   const pc = peerConnections.get(peerId);
   if (pc) {
-    try { pc.close(); } catch { }
     peerConnections.delete(peerId);
+    try { pc.close(); } catch { }
   }
-  pendingIce.delete(peerId);
+  if (!keepPendingIce) pendingIce.delete(peerId);
 }
 
 function closeAllPeers() {
@@ -897,7 +898,7 @@ function createBroadcasterPeer(viewerId) {
     if (event.candidate) sendSignal(viewerId, 'ice', event.candidate);
   };
   pc.onconnectionstatechange = () => {
-    if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
+    if (peerConnections.get(viewerId) === pc && ['failed', 'closed'].includes(pc.connectionState)) {
       closePeer(viewerId);
     }
   };
@@ -949,7 +950,7 @@ async function handleSignal(msg) {
     if (localMediaStream) return;
     try {
       if (remoteBroadcasterId && remoteBroadcasterId !== from) closePeer(remoteBroadcasterId);
-      closePeer(from);
+      closePeer(from, { keepPendingIce: true });
       const pc = new RTCPeerConnection(RTC_ICE_CONFIG);
       peerConnections.set(from, pc);
       remoteBroadcasterId = from;
@@ -972,7 +973,7 @@ async function handleSignal(msg) {
         if (event.candidate) sendSignal(from, 'ice', event.candidate);
       };
       pc.onconnectionstatechange = () => {
-        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState) && remoteBroadcasterId === from) {
+        if (['failed', 'closed'].includes(pc.connectionState) && remoteBroadcasterId === from && peerConnections.get(from) === pc) {
           closePeer(from);
           remoteMediaStream = null;
           remoteBroadcasterId = null;
@@ -1014,13 +1015,16 @@ async function handleSignal(msg) {
 }
 
 async function startLocalBroadcast(mode) {
-  if (role === 'audience' || state?.phase === 'ended') return;
+  if (studioCleanedUp || role === 'audience' || state?.phase === 'ended') return;
   if (!navigator.mediaDevices) {
     announce('Trình duyệt chưa hỗ trợ camera/micro trên kết nối này (cần mở qua HTTPS hoặc localhost).');
     return;
   }
+  const permissionRequest = Symbol();
+  pendingBroadcast = permissionRequest;
+  const canPublish = () => pendingBroadcast === permissionRequest && !studioCleanedUp && role !== 'audience' && state?.phase !== 'ended';
+  let media = null;
   try {
-    let media = null;
     if (mode === 'screen') {
       if (typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
         announce('Trình duyệt này không hỗ trợ chia sẻ màn hình.');
@@ -1034,10 +1038,12 @@ async function startLocalBroadcast(mode) {
           audio: true
         });
       } catch {
+        if (!canPublish()) return;
         try {
           media = await navigator.mediaDevices.getUserMedia({ audio: true });
-          announce('Không tìm thấy camera — đang phát âm thanh qua micro.');
+          if (canPublish()) announce('Không tìm thấy camera — đang phát âm thanh qua micro.');
         } catch {
+          if (!canPublish()) return;
           announce('Không tìm thấy Camera/Mic hoặc chưa được cấp quyền.');
           if (role === 'host' && state.layout === 'slides') await act('layout', { value: 'split' });
           return;
@@ -1045,6 +1051,10 @@ async function startLocalBroadcast(mode) {
       }
     }
 
+    if (!canPublish()) {
+      stopMediaTracks(media);
+      return;
+    }
     stopLocalBroadcast(true);
     localMediaStream = media;
     localMediaMode = mode;
@@ -1058,7 +1068,7 @@ async function startLocalBroadcast(mode) {
       track.addEventListener('ended', () => {
         if (localMediaStream === media) {
           const anyLive = media.getTracks().some(t => t.readyState === 'live');
-          if (!anyLive) stopLocalBroadcast();
+          if (!anyLive || (mode === 'screen' && track.kind === 'video')) stopLocalBroadcast();
         }
       });
     }
@@ -1066,24 +1076,33 @@ async function startLocalBroadcast(mode) {
     if (state.layout === 'slides') {
       await act('layout', { value: 'split' });
     }
+    if (studioCleanedUp || localMediaStream !== media) return;
     render();
     sendSignal('all', 'broadcaster-ready', { role, mode });
     announce(mode === 'screen' ? 'Đang chia sẻ màn hình.' : 'Đã bật phát trực tiếp.');
   } catch (error) {
+    const publishingThisMedia = media && localMediaStream === media;
+    if (publishingThisMedia) stopLocalBroadcast(true);
+    else if (!canPublish()) return;
     if (error?.name === 'NotAllowedError') {
       announce('Bạn đã hủy cấp quyền Camera / Micro / Màn hình.');
     } else {
       announce('Không mở được thiết bị phát trực tiếp.');
     }
+  } finally {
+    if (pendingBroadcast === permissionRequest) pendingBroadcast = null;
+  }
+}
+
+function stopMediaTracks(media) {
+  for (const track of media?.getTracks() || []) {
+    try { track.stop(); } catch { }
   }
 }
 
 function stopLocalBroadcast(silent = false) {
-  if (localMediaStream) {
-    for (const track of localMediaStream.getTracks()) {
-      try { track.stop(); } catch { }
-    }
-  }
+  pendingBroadcast = null;
+  stopMediaTracks(localMediaStream);
   localMediaStream = null;
   localMediaMode = null;
   micEnabled = true;
@@ -3498,7 +3517,7 @@ function accept(next) {
       try { recognition?.stop(); } catch { }
       recognition = null;
     }
-    if (localMediaStream) stopLocalBroadcast(true);
+    if (localMediaStream || pendingBroadcast) stopLocalBroadcast(true);
   }
   const newFinalCaption = next.caption?.final && next.caption.id !== prevCaptionId;
   if (next.phase !== prevPhase || (prevCaptionId && !next.caption) ||
@@ -4052,6 +4071,7 @@ async function uploadDeckFiles(fileList) {
   try {
     const pdfFile = files.find(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
     if (pdfFile) {
+      if (files.length > 1) throw new Error('Mỗi lượt chỉ tải một tệp PDF. Hãy chọn riêng PDF hoặc chọn một bộ ảnh.');
       if (pdfFile.size > 30 * 1024 * 1024) throw new Error('Tệp PDF cần nhỏ hơn 30 MB.');
       const rendered = await renderPdfToBlobs(pdfFile);
       const { uploadId } = await post(pathTo('deck-init'), { name: pdfFile.name, totalPages: rendered.length });
@@ -4067,9 +4087,9 @@ async function uploadDeckFiles(fileList) {
 
     const images = files
       .filter(f => /^image\/(png|jpeg|webp)$/i.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name))
-      .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
-      .slice(0, 40);
-    if (!images.length) throw new Error('Chọn tệp PDF hoặc ảnh PNG, JPG, WebP.');
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
+    if (images.length !== files.length) throw new Error('Chọn tệp PDF hoặc ảnh PNG, JPG, WebP.');
+    if (images.length > 40) throw new Error('Mỗi bộ slide tối đa 40 ảnh.');
     if (images.length === 1) {
       if (images[0].size > 20 * 1024 * 1024) throw new Error('Ảnh cần nhỏ hơn 20 MB.');
       accept(await request(pathTo('deck', { name: images[0].name }), { method: 'POST', body: images[0] }));
@@ -4077,10 +4097,11 @@ async function uploadDeckFiles(fileList) {
       return;
     }
 
+    const oversized = images.find(image => image.size > 6 * 1024 * 1024);
+    if (oversized) throw new Error(`Ảnh ${oversized.name} vượt quá 6 MB.`);
     const deckName = `${images.length} slide ảnh (${images[0].name})`;
     const { uploadId } = await post(pathTo('deck-init'), { name: deckName, totalPages: images.length });
     for (let i = 0; i < images.length; i++) {
-      if (images[i].size > 6 * 1024 * 1024) throw new Error(`Ảnh ${images[i].name} vượt quá 6 MB.`);
       uploadStatus = `Đang tải ảnh ${i + 1}/${images.length}…`;
       render();
       await request(pathTo('deck-page', { uploadId, index: i }), { method: 'POST', body: images[i] });
@@ -5792,8 +5813,14 @@ async function boot() {
       });
     });
     stream.addEventListener('deleted', () => {
-      announce('Phòng sự kiện này đã bị xóa bởi chủ sự kiện.');
-      try { stream?.close(); } catch { }
+      cleanupStudio();
+      renderPrivateGate({
+        badge: 'PHÒNG SỰ KIỆN ĐÃ XÓA',
+        title: 'Phòng sự kiện đã bị xóa',
+        description: 'Chủ sự kiện đã xóa phòng này.',
+        primaryHref: '/',
+        primaryLabel: 'Về trang chủ Zonlas →'
+      });
     });
     stream.onerror = () => {
       online = false;
@@ -5823,7 +5850,7 @@ async function boot() {
         renderPrivateGate({
           badge: 'ĐANG CHỜ PHÊ DUYỆT',
           title: data.roomTitle || 'Đăng ký đang chờ Ban tổ chức duyệt',
-          description: 'Đăng ký của bạn đã được ghi nhận. Bạn sẽ vào được phòng chờ ngay khi BTC duyệt vé.',
+          description: error.message || 'Đăng ký của bạn đã được ghi nhận. Bạn sẽ vào được phòng chờ ngay khi BTC xác nhận vé.',
           primaryHref: data.roomCode ? `/join?code=${encodeURIComponent(data.roomCode)}` : '/join',
           primaryLabel: 'Xem trạng thái vé của bạn →',
           secondaryHref: '/',

@@ -36,7 +36,6 @@ initThemeToggle();
 
 const params = new URLSearchParams(location.search);
 const initialCode = (params.get('code') || '').trim();
-const initialCardId = (params.get('card') || '').trim();
 
 const joinAuthBar = document.querySelector('#join-auth-bar');
 const previewEl = document.querySelector('#room-preview');
@@ -153,6 +152,8 @@ const AGENDA_STATUS_LABELS = {
 
 let currentUser = null;
 let activeRoom = null;
+let authReadRevision = 0;
+let roomLookupRevision = 0;
 let gateAuthMode = 'register';
 let passedAuthGateInSession = false;
 let countdownTimer = null;
@@ -245,15 +246,20 @@ function renderAuthBar() {
   }
 }
 
+function updateAuthUser(user) {
+  authReadRevision += 1;
+  currentUser = user;
+  renderAuthBar();
+}
+
 async function fetchMe() {
+  const revision = ++authReadRevision;
+  let user = null;
   try {
     const res = await fetch('/api/auth/me', { cache: 'no-store' });
-    const data = await res.json().catch(() => ({ user: null }));
-    currentUser = data.user || null;
-  } catch {
-    currentUser = null;
-  }
-  renderAuthBar();
+    if (res.ok) user = (await res.json()).user || null;
+  } catch { }
+  if (revision === authReadRevision) updateAuthUser(user);
   return currentUser;
 }
 
@@ -295,10 +301,15 @@ document.querySelector('#auth-gate-card .auth-tabs')?.addEventListener('keydown'
 });
 
 async function logoutAndReopenAuth() {
-  await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
-  currentUser = null;
+  try {
+    const response = await fetch('/api/auth/logout', { method: 'POST' });
+    if (!response.ok) throw new Error();
+  } catch {
+    showError('Chưa thể đăng xuất. Vui lòng thử lại.');
+    return;
+  }
+  updateAuthUser(null);
   passedAuthGateInSession = false;
-  renderAuthBar();
   if (activeRoom) {
     await lookupRoom(activeRoom.code);
   }
@@ -310,9 +321,7 @@ joinAuthBar?.addEventListener('click', async event => {
     openProfileModal(currentUser, {
       onUpdated: updated => {
         if (!updated) return;
-        currentUser = updated;
-        renderAuthBar();
-        if (activeRoom) renderRegForm(activeRoom);
+        updateAuthUser(updated);
       }
     });
     return;
@@ -381,9 +390,9 @@ authGateForm?.addEventListener('submit', async event => {
       body: JSON.stringify(payload)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Không thể xác thực tài khoản.');
+    if (!response.ok || !data.user) throw new Error(data.error || 'Không thể xác thực tài khoản.');
 
-    await fetchMe();
+    updateAuthUser(data.user);
     if (currentUser?.name) saveName(currentUser.name);
     passedAuthGateInSession = Boolean(activeRoom);
     authGateCard.hidden = true;
@@ -549,7 +558,7 @@ function renderStaffBypass(room, staff) {
   }
   btnStaffEnter.href = staff.href;
   btnStaffEnter.textContent = staff.cta;
-  btnStaffPreviewForm.hidden = !room.regForm?.enabled;
+  btnStaffPreviewForm.hidden = !room.regForm?.enabled && !room.regForm?.paidTicket;
   staffBypassBanner.hidden = false;
 }
 
@@ -648,9 +657,16 @@ function createFieldMarkup(field, index, prefillName, prefillEmail, savedAnswers
     </div>`;
 }
 
+function registrationSubmitLabel(room, editing) {
+  if (editing) return 'Lưu cập nhật →';
+  if (room.regForm?.paidTicket && !room.myRegistration?.paid) return 'Gửi đăng ký chờ xác nhận →';
+  if (room.accessPolicy === 'approval') return 'Gửi đăng ký chờ duyệt →';
+  return 'Hoàn tất & Nhận vé QR →';
+}
+
 function renderRegForm(room, { keepStaffBanner = false, returnTo = null } = {}) {
   const form = room.regForm || {};
-  const fields = Array.isArray(form.fields) ? form.fields : [];
+  const fields = form.enabled && Array.isArray(form.fields) ? form.fields : [];
   const savedAnswers = {
     ...getSavedRegAnswers(room.id),
     ...(room.myRegistration?.answers || {})
@@ -662,7 +678,9 @@ function renderRegForm(room, { keepStaffBanner = false, returnTo = null } = {}) 
 
   if (regStepBadge) regStepBadge.hidden = !passedAuthGateInSession || Boolean(returnTo) || keepStaffBanner;
   regHeadlineEl.textContent = form.headline || 'Đăng ký tham dự sự kiện';
-  regDescriptionEl.textContent = form.description || 'Điền thông tin để nhận vé QR và tài liệu sau sự kiện.';
+  regDescriptionEl.textContent = form.description || (form.paidTicket
+    ? 'Xem thông tin chuyển khoản và gửi đăng ký để Ban tổ chức xác nhận.'
+    : 'Điền thông tin để nhận vé QR và tài liệu sau sự kiện.');
   regDescriptionEl.hidden = !regDescriptionEl.textContent;
   regPolicyNotice.hidden = !isApproval;
 
@@ -696,7 +714,7 @@ function renderRegForm(room, { keepStaffBanner = false, returnTo = null } = {}) 
   regFieldsEl.innerHTML = parts.join('');
 
   regOptInInput.checked = Boolean(returnTo);
-  regOptInWrap.hidden = !form.requireOptIn;
+  regOptInWrap.hidden = !form.enabled || !form.requireOptIn;
 
   const isPaid = Boolean(form.paidTicket);
   regPaymentBox.hidden = !isPaid;
@@ -708,11 +726,7 @@ function renderRegForm(room, { keepStaffBanner = false, returnTo = null } = {}) 
     if (payQrImg) payQrImg.removeAttribute('src');
   }
 
-  btnRegSubmit.textContent = returnTo
-    ? 'Lưu cập nhật →'
-    : isApproval
-      ? 'Gửi đăng ký chờ duyệt →'
-      : 'Hoàn tất & Nhận vé QR →';
+  btnRegSubmit.textContent = registrationSubmitLabel(room, returnTo);
 
   if (btnCancelRegEdit) {
     btnCancelRegEdit.hidden = !returnTo;
@@ -737,10 +751,11 @@ function renderPendingCard(reg, room) {
     ? 'Đăng ký chưa được phê duyệt'
     : awaitsPayment ? 'Đã nhận đăng ký · Chờ xác nhận thanh toán' : 'Đã nhận đăng ký · Đang chờ BTC duyệt';
   pendingTicketCode.textContent = reg.ticketCode || '—';
+  const bankInfo = room.regForm?.bankInfo;
   pendingDesc.textContent = isRejected
     ? 'Đăng ký của bạn chưa được phê duyệt. Vui lòng liên hệ Ban tổ chức.'
     : awaitsPayment
-      ? 'Vé được mở sau khi Ban tổ chức xác nhận thanh toán. Liên hệ BTC nếu bạn cần hướng dẫn chuyển khoản.'
+      ? `Vé được mở sau khi Ban tổ chức xác nhận thanh toán.${bankInfo ? ` Thông tin chuyển khoản: ${bankInfo}` : ' Liên hệ Ban tổ chức để được hướng dẫn chuyển khoản.'}`
       : 'Ban tổ chức đang xem xét yêu cầu của bạn. Bấm kiểm tra lại khi được duyệt.';
   pendingAttendee.textContent = reg.name || currentUser?.name || 'Khách tham dự';
   pendingEvent.textContent = room.title || 'Sự kiện Zonlas';
@@ -871,6 +886,7 @@ function updateRoomHeader(room) {
 }
 
 async function lookupRoom(code) {
+  const revision = ++roomLookupRevision;
   clearError();
   const normalizedCode = String(code || '').trim();
   if (lookupCodeInput && normalizedCode) {
@@ -878,10 +894,15 @@ async function lookupRoom(code) {
   }
   try {
     await fetchMe();
-    const cardQuery = initialCardId ? `&card=${encodeURIComponent(initialCardId)}` : '';
+    if (revision !== roomLookupRevision) return;
+    const sharedCardId = new URLSearchParams(location.search).get('card')?.trim();
+    const cardQuery = sharedCardId ? `&card=${encodeURIComponent(sharedCardId)}` : '';
     const response = await fetch(`/api/join/${encodeURIComponent(normalizedCode)}?soft=1${cardQuery}`, { cache: 'no-store' });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.found === false) throw new Error(data.error || 'Không tìm thấy phòng với mã này.');
+    if (revision !== roomLookupRevision) return;
+    if (!response.ok || data.found === false || !data.id || !data.code) {
+      throw new Error(data.error || 'Không tìm thấy phòng với mã này.');
+    }
 
     activeRoom = data;
     updateRoomHeader(data);
@@ -921,7 +942,7 @@ async function lookupRoom(code) {
       return;
     }
 
-    if (data.regForm?.enabled) {
+    if (data.regForm?.enabled || data.regForm?.paidTicket) {
       renderRegForm(data);
       const firstInput = regFieldsEl.querySelector(':scope > .field-card input, :scope > .field-card textarea, :scope > .field-card select');
       firstInput?.focus();
@@ -938,6 +959,7 @@ async function lookupRoom(code) {
       if (!resolvedName) nameInput?.focus();
     }
   } catch (error) {
+    if (revision !== roomLookupRevision) return;
     clearCountdownTimer();
     activeRoom = null;
     previewEl.hidden = true;
@@ -1066,13 +1088,19 @@ function handleRegistrationResult(data, fallbackName, submittedAnswers = null) {
   }
 }
 
+function isCurrentRegistration(room, accountId) {
+  return activeRoom?.id === room.id && currentUser?.id === accountId;
+}
+
 regFormEl?.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!activeRoom) return;
+  const room = activeRoom;
+  const accountId = currentUser?.id;
+  if (!room) return;
   clearError();
 
-  const formConfig = activeRoom.regForm || {};
-  const fields = Array.isArray(formConfig.fields) ? formConfig.fields : [];
+  const formConfig = room.regForm || {};
+  const fields = formConfig.enabled && Array.isArray(formConfig.fields) ? formConfig.fields : [];
   const answers = {};
 
   for (const field of fields) {
@@ -1126,7 +1154,7 @@ regFormEl?.addEventListener('submit', async event => {
     answers[id] = value;
   }
 
-  if (formConfig.requireOptIn && !regOptInInput.checked) {
+  if (formConfig.enabled && formConfig.requireOptIn && !regOptInInput.checked) {
     showError('Vui lòng đồng ý lưu thông tin đăng ký (theo Nghị định 13/2023 bảo vệ dữ liệu cá nhân) để tiếp tục.');
     regOptInInput.focus();
     return;
@@ -1138,11 +1166,10 @@ regFormEl?.addEventListener('submit', async event => {
     return;
   }
 
-  const isApproval = activeRoom.accessPolicy === 'approval';
   btnRegSubmit.disabled = true;
-  btnRegSubmit.textContent = isApproval ? 'Đang gửi yêu cầu duyệt…' : 'Đang tạo vé QR…';
+  btnRegSubmit.textContent = 'Đang gửi đăng ký…';
   try {
-    const response = await fetch(`/api/rooms/${encodeURIComponent(activeRoom.id)}/register`, {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(room.id)}/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1151,41 +1178,40 @@ regFormEl?.addEventListener('submit', async event => {
       })
     });
     const data = await response.json().catch(() => ({}));
+    if (!isCurrentRegistration(room, accountId)) return;
     if (response.status === 401 || data.requiresAuth) {
-      currentUser = null;
-      renderAuthBar();
+      updateAuthUser(null);
       regFormEl.hidden = true;
       setGateAuthTab('login');
       authGateCard.hidden = false;
-      throw new Error(data.error || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      showError(data.error || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      return;
     }
-    if (!response.ok) throw new Error(data.error || 'Không thể hoàn tất đăng ký.');
+    if (!response.ok || !data.ticketCode) throw new Error(data.error || 'Không thể hoàn tất đăng ký.');
 
     handleRegistrationResult(data, answers.f_name, answers);
   } catch (error) {
-    showError(error.message);
+    if (isCurrentRegistration(room, accountId)) showError(error.message);
   } finally {
     btnRegSubmit.disabled = false;
-    btnRegSubmit.textContent = regEditReturnTarget
-      ? 'Lưu cập nhật →'
-      : isApproval
-        ? 'Gửi đăng ký chờ duyệt →'
-        : 'Hoàn tất & Nhận vé QR →';
+    if (activeRoom?.id === room.id) btnRegSubmit.textContent = registrationSubmitLabel(activeRoom, regEditReturnTarget);
   }
 });
 
 enterForm?.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!activeRoom) return;
+  const room = activeRoom;
+  const accountId = currentUser?.id;
+  if (!room) return;
   clearError();
   const name = (nameInput.value.trim() || currentUser?.name || '').trim();
   if (name) saveName(name);
 
-  const isApproval = activeRoom.accessPolicy === 'approval';
+  const isApproval = room.accessPolicy === 'approval';
   btnEnterRoom.disabled = true;
   btnEnterRoom.textContent = isApproval ? 'Đang gửi yêu cầu duyệt…' : 'Đang cấp vé tham dự…';
   try {
-    const response = await fetch(`/api/rooms/${encodeURIComponent(activeRoom.id)}/register`, {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(room.id)}/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1195,19 +1221,20 @@ enterForm?.addEventListener('submit', async event => {
       })
     });
     const data = await response.json().catch(() => ({}));
+    if (!isCurrentRegistration(room, accountId)) return;
     if (response.status === 401 || data.requiresAuth) {
-      currentUser = null;
-      renderAuthBar();
+      updateAuthUser(null);
       enterForm.hidden = true;
       setGateAuthTab('login');
       authGateCard.hidden = false;
-      throw new Error(data.error || 'Vui lòng đăng nhập để đăng ký vào phòng.');
+      showError(data.error || 'Vui lòng đăng nhập để đăng ký vào phòng.');
+      return;
     }
-    if (!response.ok) throw new Error(data.error || 'Không thể đăng ký vào phòng.');
+    if (!response.ok || !data.ticketCode) throw new Error(data.error || 'Không thể đăng ký vào phòng.');
 
     handleRegistrationResult(data, name);
   } catch (error) {
-    showError(error.message);
+    if (isCurrentRegistration(room, accountId)) showError(error.message);
   } finally {
     btnEnterRoom.disabled = false;
     btnEnterRoom.textContent = isApproval ? 'Gửi đăng ký chờ duyệt →' : 'Xác nhận & Nhận vé QR →';
@@ -1215,10 +1242,10 @@ enterForm?.addEventListener('submit', async event => {
 });
 
 (async function initJoin() {
-  await fetchMe();
   if (initialCode) {
     await lookupRoom(initialCode);
   } else {
+    await fetchMe();
     lookupForm.hidden = false;
   }
 })();

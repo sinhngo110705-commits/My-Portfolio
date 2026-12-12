@@ -73,6 +73,7 @@ function removeSavedRoom(roomId) {
 let currentUser = null;
 let cachedActiveRooms = [];
 let showEndedRooms = false;
+let roomsLoadRevision = 0;
 let authMode = 'login';
 let pendingAction = null;
 let lastAutoOrg = '';
@@ -183,6 +184,7 @@ authTypeSelect?.addEventListener('change', () => {
   if (authRoleInput) authRoleInput.placeholder = meta.rolePlaceholder;
 });
 document.querySelector('#btn-close-auth')?.addEventListener('click', closeAuthDialog);
+authDialog?.addEventListener('cancel', () => { pendingAction = null; });
 authDialog?.addEventListener('click', event => {
   if (event.target === authDialog) closeAuthDialog();
 });
@@ -209,7 +211,13 @@ authNavSlot?.addEventListener('click', async event => {
     return;
   }
   if (event.target.closest('#btn-logout')) {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!response.ok) throw new Error();
+    } catch {
+      alert('Chưa thể đăng xuất. Vui lòng thử lại.');
+      return;
+    }
     currentUser = null;
     renderAuthNav();
     await loadRooms();
@@ -247,6 +255,7 @@ authForm?.addEventListener('submit', async event => {
   }
 
   authSubmitBtn.disabled = true;
+  const requestedAction = pendingAction;
   try {
     const endpoint = isReg ? '/api/auth/register' : '/api/auth/login';
     const body = isReg ? { name, accountType, org, roleTitle, email, password } : { email, password };
@@ -256,19 +265,20 @@ authForm?.addEventListener('submit', async event => {
       body: JSON.stringify(body)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Không thể xác thực tài khoản.');
+    if (!response.ok || !data.user) throw new Error(data.error || 'Không thể xác thực tài khoản.');
 
     currentUser = data.user || null;
     if (currentUser?.name) {
       try { sessionStorage.setItem(NAME_KEY, currentUser.name); } catch { }
     }
     renderAuthNav();
-    const nextAction = pendingAction;
+    const nextAction = requestedAction === pendingAction ? requestedAction : null;
     closeAuthDialog();
-    await loadRooms();
+    const refreshRooms = loadRooms();
     if (typeof nextAction === 'function') {
       await nextAction();
     }
+    await refreshRooms;
   } catch (error) {
     authErrorEl.textContent = error.message;
     authErrorEl.hidden = false;
@@ -453,7 +463,9 @@ document.querySelector('#panel-join')?.addEventListener('submit', async event =>
   try {
     const response = await fetch(`/api/join/${encodeURIComponent(code)}?soft=1`, { cache: 'no-store' });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.found === false) throw new Error(data.error || 'Không tìm thấy mã phòng này.');
+    if (!response.ok || data.found === false || !data.id || !data.code) {
+      throw new Error(data.error || 'Không tìm thấy mã phòng này.');
+    }
     if (data.isOwner || data.staffRole === 'cohost') {
       location.assign(`/studio?r=${encodeURIComponent(data.id)}&role=host`);
     } else if (data.staffRole === 'speaker') {
@@ -483,6 +495,9 @@ function renderRoleBadge(access, room) {
   if (room.regStatus === 'pending') {
     return '<span class="role-pill is-pending">Chờ duyệt</span>';
   }
+  if (room.regStatus === 'rejected') {
+    return '<span class="role-pill is-pending">Chưa được duyệt</span>';
+  }
   return `<span class="role-pill is-registered">Khách tham dự${room.ticketCode ? ` · ${esc(room.ticketCode)}` : ''}</span>`;
 }
 
@@ -494,19 +509,22 @@ function phaseBadgeClass(phase) {
 }
 
 async function loadRooms() {
+  const revision = ++roomsLoadRevision;
   const grid = document.querySelector('#live-rooms-grid');
   try {
-    const roomsEndpoint = showEndedRooms ? '/api/rooms?all=1' : '/api/rooms';
+    const includeEnded = showEndedRooms;
+    const roomsEndpoint = includeEnded ? '/api/rooms?all=1' : '/api/rooms';
     const [meRes, roomsRes] = await Promise.all([
       fetch('/api/auth/me', { cache: 'no-store' }),
       fetch(roomsEndpoint, { cache: 'no-store' })
     ]);
-    const meData = await meRes.json().catch(() => ({ user: null }));
+    if (!meRes.ok || !roomsRes.ok) throw new Error();
+    const [meData, data] = await Promise.all([meRes.json(), roomsRes.json()]);
+    if (revision !== roomsLoadRevision) return;
     currentUser = meData.user || null;
     renderAuthNav();
 
-    const data = await roomsRes.json().catch(() => ({}));
-    const list = (data.rooms || []).slice(0, showEndedRooms ? 30 : 12);
+    const list = (data.rooms || []).slice(0, includeEnded ? 30 : 12);
     cachedActiveRooms = list;
     if (!grid) return;
 
@@ -573,7 +591,7 @@ async function loadRooms() {
         actionsHtml = `
           <a class="button button-primary" href="${speakerHref}">Vào phòng diễn giả</a>
           <a class="button button-outline" href="${joinHref}">Trang sự kiện</a>`;
-      } else if (room.regStatus === 'pending') {
+      } else if (room.regStatus === 'pending' || room.regStatus === 'rejected') {
         actionsHtml = `
           <a class="button button-outline" href="${joinHref}">Xem trạng thái duyệt →</a>`;
       } else {
@@ -599,7 +617,7 @@ async function loadRooms() {
         </article>`;
     }).join('');
   } catch {
-    if (grid) grid.innerHTML = '<p class="rooms-empty">Không tải được danh sách phòng.</p>';
+    if (revision === roomsLoadRevision && grid) grid.innerHTML = '<p class="rooms-empty">Không tải được danh sách phòng.</p>';
   }
 }
 
