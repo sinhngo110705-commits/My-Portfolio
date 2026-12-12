@@ -703,7 +703,7 @@ function renderRegForm(room, { keepStaffBanner = false, returnTo = null } = {}) 
   regPaidInput.checked = Boolean(room.myRegistration?.paid);
   payConfirmLabel.classList.toggle('is-paid', regPaidInput.checked);
   if (isPaid) {
-    payPriceEl.textContent = form.ticketPrice || '199.000 VNĐ';
+    payPriceEl.textContent = form.ticketPrice || 'Liên hệ Ban tổ chức';
     payBankEl.textContent = form.bankInfo || 'Liên hệ Ban tổ chức để nhận thông tin chuyển khoản.';
     if (payQrImg) payQrImg.removeAttribute('src');
   }

@@ -68,6 +68,7 @@ export function createZonlasApp({
   const cookieSecurity = cloud ? '; Secure' : '';
   const minimumPasswordLength = cloud ? 8 : 1;
   const uploadLifetime = 60 * 60 * 1000;
+  const sampleBankInfo = 'MB Bank · 8868 2026 999 · ZONLAS';
   const SESSION_MAX_AGE = 2592000;
   const SESSION_MAX_AGE_MS = SESSION_MAX_AGE * 1000;
   const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -183,8 +184,8 @@ export function createZonlasApp({
       description: 'Điền thông tin để nhận vé QR check-in và tài liệu sau sự kiện.',
       requireOptIn: true,
       paidTicket: false,
-      ticketPrice: '199.000 VNĐ',
-      bankInfo: 'MB Bank · 8868 2026 999 · ZONLAS',
+      ticketPrice: '',
+      bankInfo: '',
       fields: [
         { id: 'f_name', label: 'Họ và tên', type: 'text', required: true, options: [] },
         { id: 'f_email', label: 'Email nhận tài liệu', type: 'email', required: true, options: [] },
@@ -575,6 +576,11 @@ export function createZonlasApp({
       if (typeof room.regForm.paidTicket !== 'boolean') { room.regForm.paidTicket = base.paidTicket; dirty = true; }
       if (typeof room.regForm.ticketPrice !== 'string') { room.regForm.ticketPrice = base.ticketPrice; dirty = true; }
       if (typeof room.regForm.bankInfo !== 'string') { room.regForm.bankInfo = base.bankInfo; dirty = true; }
+      if (room.regForm.bankInfo === sampleBankInfo) {
+        room.regForm.bankInfo = '';
+        if (room.regForm.ticketPrice === '199.000 VNĐ') room.regForm.ticketPrice = '';
+        dirty = true;
+      }
       if (!Array.isArray(room.regForm.fields)) { room.regForm.fields = base.fields; dirty = true; }
     }
     if (!Array.isArray(room.registrants)) {
@@ -2591,14 +2597,20 @@ export function createZonlasApp({
           })
           .filter(Boolean);
         if (!fields.length) throw new RequestError(400, 'Form đăng ký cần ít nhất một câu hỏi có tiêu đề.');
+        const paidTicket = Boolean(input.paidTicket);
+        const ticketPrice = clean(input.ticketPrice, 40);
+        const bankInfo = clean(input.bankInfo, 140);
+        if (paidTicket && (!ticketPrice || !bankInfo || bankInfo === sampleBankInfo)) {
+          throw new RequestError(400, 'Nhập giá vé và thông tin tài khoản nhận chuyển khoản của Ban tổ chức.');
+        }
         next.regForm = {
           enabled: Boolean(input.enabled),
           headline: clean(input.headline, 120) || 'Đăng ký tham dự sự kiện',
           description: clean(input.description, 320),
           requireOptIn: Boolean(input.requireOptIn),
-          paidTicket: Boolean(input.paidTicket),
-          ticketPrice: clean(input.ticketPrice, 40) || '199.000 VNĐ',
-          bankInfo: clean(input.bankInfo, 140) || 'MB Bank · 8868 2026 999 · ZONLAS',
+          paidTicket,
+          ticketPrice,
+          bankInfo: bankInfo === sampleBankInfo ? '' : bankInfo,
           fields
         };
         if ('accessPolicy' in input) next.accessPolicy = strictAccessPolicy(input.accessPolicy, room.accessPolicy || 'open');

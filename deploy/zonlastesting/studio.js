@@ -2700,8 +2700,8 @@ function registrationView() {
     description: '',
     requireOptIn: true,
     paidTicket: false,
-    ticketPrice: '199.000 VNĐ',
-    bankInfo: 'MB Bank · 8868 2026 999 · ZONLAS',
+    ticketPrice: '',
+    bankInfo: '',
     fields: []
   };
   const registrants = state.registrants || [];
@@ -2763,8 +2763,8 @@ function registrationView() {
         </div>
 
         ${draft.paidTicket ? `<div class="reg-settings-grid">
-          <label>Giá vé niêm yết<input type="text" maxlength="40" data-reg-prop="ticketPrice" value="${esc(draft.ticketPrice || '')}" placeholder="199.000 VNĐ"></label>
-          <label>Thông tin tài khoản nhận chuyển khoản<input type="text" maxlength="140" data-reg-prop="bankInfo" value="${esc(draft.bankInfo || '')}" placeholder="MB Bank · 8868 2026 999 · ZONLAS"></label>
+          <label>Giá vé niêm yết<input type="text" maxlength="40" data-reg-prop="ticketPrice" value="${esc(draft.ticketPrice || '')}"></label>
+          <label>Thông tin tài khoản nhận chuyển khoản<input type="text" maxlength="140" data-reg-prop="bankInfo" value="${esc(draft.bankInfo || '')}" placeholder="Ngân hàng · Số tài khoản · Chủ tài khoản"></label>
         </div>` : ''}
 
         <div class="panel-title" style="margin-top:4px;">
