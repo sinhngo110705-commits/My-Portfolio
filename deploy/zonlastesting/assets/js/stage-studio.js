@@ -278,6 +278,7 @@
   }
 
   function renderStageOverlay(ev, st) {
+    var isHost = st.role === 'host';
     if (st.stage.luckyDrawSpinning || st.stage.luckyDrawWinner) {
       var winner = st.stage.luckyDrawWinner;
       var firstAtt = (st.attendees && st.attendees[0]) || { name: st.user.name, org: st.user.org };
@@ -285,13 +286,13 @@
         '<div class="stage-overlay-card" role="region" aria-label="Lucky Draw">' +
           '<div class="overlay-card-head">' +
             '<span class="overlay-card-title">🎰 Lucky Draw</span>' +
-            '<button type="button" class="overlay-close-btn" data-stage-action="lucky-close" aria-label="Đóng">&times;</button>' +
+            (isHost ? '<button type="button" class="overlay-close-btn" data-stage-action="lucky-close" aria-label="Đóng">&times;</button>' : '') +
           '</div>' +
           '<div class="lucky-slot-window">' +
             '<div class="lucky-slot-name" id="lucky-slot-name">' + esc(st.stage.luckyDrawSpinning ? firstAtt.name : (winner ? winner.name : firstAtt.name)) + '</div>' +
             '<div class="lucky-slot-org" id="lucky-slot-org">' + esc(st.stage.luckyDrawSpinning ? 'Đang quay...' : (winner ? winner.org : '')) + '</div>' +
           '</div>' +
-          (st.role === 'host'
+          (isHost
             ? '<button type="button" class="dock-btn is-active" data-stage-action="lucky-spin"' + (st.stage.luckyDrawSpinning ? ' disabled' : '') + '>' +
                 (st.stage.luckyDrawSpinning ? 'Đang quay...' : 'Quay lại') +
               '</button>'
@@ -327,7 +328,7 @@
       '<div class="stage-overlay-card" role="region" aria-label="Bình chọn">' +
         '<div class="overlay-card-head">' +
           '<span class="overlay-card-title">📊 Bình chọn</span>' +
-          '<button type="button" class="overlay-close-btn" data-stage-action="poll-close" aria-label="Đóng">&times;</button>' +
+          (isHost ? '<button type="button" class="overlay-close-btn" data-stage-action="poll-close" aria-label="Đóng">&times;</button>' : '') +
         '</div>' +
         '<div style="font-size:12.5px;font-weight:700;color:#FFFFFF;">' + esc(activePoll.question) + '</div>' +
         '<div style="display:flex;flex-direction:column;gap:6px;">' + optsHtml + '</div>' +
@@ -471,11 +472,16 @@
         '<button type="button" class="meet-pill-btn is-active" data-stage-action="jump-partner">' + esc(tFn('stageLeadBoard')) + '</button>'
       : '';
 
+    var canBroadcastMedia = role === 'host' || role === 'speaker' || (!st.liveRoom && !(location.pathname === '/experience' && window.parent !== window));
+    var mediaControls = canBroadcastMedia
+      ? '<button type="button" class="meet-pill-btn' + (snap.realMicActive || snap.simulatedSpeaking ? ' is-emerald is-active' : '') + '" data-stage-action="toggle-real-mic" aria-pressed="' + Boolean(snap.realMicActive) + '">' + esc(tFn('stageMic')) + '</button>' +
+        '<button type="button" class="meet-pill-btn' + (snap.realCamActive ? ' is-active' : '') + '" data-stage-action="toggle-real-cam" aria-pressed="' + Boolean(snap.realCamActive) + '">' + esc(tFn('stageCamera')) + '</button>'
+      : '';
+
     return (
       '<div class="meet-control-bar" role="toolbar" aria-label="' + esc(tFn('mainStageHeading')) + '">' +
         renderPopoverHtml(ev, st, snap, can4Layout, canSoundboard) +
-        '<button type="button" class="meet-pill-btn' + (snap.realMicActive || snap.simulatedSpeaking ? ' is-emerald is-active' : '') + '" data-stage-action="toggle-real-mic" aria-pressed="' + Boolean(snap.realMicActive) + '">' + esc(tFn('stageMic')) + '</button>' +
-        '<button type="button" class="meet-pill-btn' + (snap.realCamActive ? ' is-active' : '') + '" data-stage-action="toggle-real-cam" aria-pressed="' + Boolean(snap.realCamActive) + '">' + esc(tFn('stageCamera')) + '</button>' +
+        mediaControls +
         '<button type="button" class="meet-pill-btn' + (st.stage.subtitlesEnabled ? ' is-active' : '') + '" data-stage-action="toggle-subtitles" aria-pressed="' + st.stage.subtitlesEnabled + '">' + esc(tFn('stageSubtitles')) + '</button>' +
         '<button type="button" class="meet-pill-btn' + (st.user.raisedHand ? ' is-active' : '') + '" data-stage-action="raise-hand" aria-pressed="' + Boolean(st.user.raisedHand) + '">' + esc(tFn('stageRaiseHand')) + '</button>' +
         '<button type="button" class="meet-pill-btn' + (openPopover === 'react' ? ' is-active' : '') + '" data-popover-toggle="react" aria-expanded="' + (openPopover === 'react') + '">' + esc(tFn('stageReactions')) + '</button>' +
@@ -500,18 +506,52 @@
     }
   }
 
-  function setupMeterSync(root) {
+  function cleanupMeterSync() {
     if (meterUnsub) {
       meterUnsub();
       meterUnsub = null;
     }
+  }
+
+  function cleanupSubtitleCycle() {
+    if (subtitleTimer) {
+      clearInterval(subtitleTimer);
+      subtitleTimer = null;
+    }
+  }
+
+  function cleanupLuckyDrawTimer() {
+    if (luckyDrawTimer) {
+      clearInterval(luckyDrawTimer);
+      luckyDrawTimer = null;
+    }
+  }
+
+  function cleanupRecapInterval() {
+    if (recapInterval) {
+      clearInterval(recapInterval);
+      recapInterval = null;
+    }
+  }
+
+  function cleanupStageTimers() {
+    cleanupMeterSync();
+    cleanupSubtitleCycle();
+    cleanupLuckyDrawTimer();
+  }
+
+  function cleanupAll() {
+    cleanupStageTimers();
+    cleanupRecapInterval();
+  }
+
+  function setupMeterSync(root) {
+    cleanupMeterSync();
     if (!App.AudioMedia || !App.AudioMedia.subscribeMeters) return;
     meterUnsub = App.AudioMedia.subscribeMeters(function (snap) {
-      if (!document.body.contains(root)) {
-        if (meterUnsub) {
-          meterUnsub();
-          meterUnsub = null;
-        }
+      var st = App.Store.getState();
+      if (!document.body.contains(root) || st.view !== 'venue' || st.activeZone !== 'main-stage') {
+        cleanupMeterSync();
         return;
       }
       var voiceBar = root.querySelector('#vu-voice-fill');
@@ -531,10 +571,18 @@
   }
 
   function ensureSubtitleCycle() {
+    var cur = App.Store.getState();
+    if (cur.view !== 'venue' || cur.activeZone !== 'main-stage' || !cur.stage.subtitlesEnabled) {
+      cleanupSubtitleCycle();
+      return;
+    }
     if (subtitleTimer) return;
     subtitleTimer = setInterval(function () {
       var st = App.Store.getState();
-      if (st.view !== 'venue' || st.activeZone !== 'main-stage' || !st.stage.subtitlesEnabled) return;
+      if (st.view !== 'venue' || st.activeZone !== 'main-stage' || !st.stage.subtitlesEnabled) {
+        cleanupSubtitleCycle();
+        return;
+      }
       var ev = getEvent();
       if (!ev.subtitles || !ev.subtitles.length) return;
       updateStage({ subtitleIndex: (st.stage.subtitleIndex + 1) % ev.subtitles.length }, 'subtitleTick');
@@ -651,12 +699,17 @@
     }).join('');
 
     var tFn = App.Utils.t;
+    var stageTitleText = (st.liveRoom && st.liveRoom.title) ? st.liveRoom.title : tFn('mainStageHeading');
+    var stageStatusText = st.liveRoom
+      ? App.Store.getLivePhaseMeta(st.liveRoom.phase, st.uiLang === 'en').label
+      : (st.stage.sessionEnded ? tFn('endedSessionStatus') : tFn('demoSessionStatus'));
+
     el.innerHTML =
       '<div class="stage-shell">' +
         '<div class="stage-viewport-min">' +
           '<div class="stage-top-strip">' +
-            '<h2>' + esc(tFn('mainStageHeading')) + '</h2>' +
-            '<span class="stage-view-status">' + esc(st.stage.sessionEnded ? tFn('endedSessionStatus') : tFn('demoSessionStatus')) + '</span>' +
+            '<h2>' + esc(stageTitleText) + '</h2>' +
+            '<span class="stage-view-status">' + esc(stageStatusText) + '</span>' +
             (st.lowBandwidth3g ? '<span class="stage-tech-pill is-3g">' + esc(tFn('mode3gPill')) + '</span>' : '') +
           '</div>' +
 
@@ -1042,10 +1095,7 @@
       showTierUpgradePrompt('AI Smart Recap 60s');
       return;
     }
-    if (recapInterval) {
-      clearInterval(recapInterval);
-      recapInterval = null;
-    }
+    cleanupRecapInterval();
 
     var st = App.Store.getState();
     var ev = getEvent();
@@ -1065,6 +1115,7 @@
       footerHtml:
         '<button type="button" class="m-btn" data-modal-close>Đóng</button>' +
         '<button type="button" class="m-btn m-btn-primary" id="btn-go-recap-content" hidden>Mở Thư viện 06</button>',
+      onClose: cleanupRecapInterval,
       onMount: function (root) {
         var bar = root.querySelector('#recap-sim-bar');
         var stepEl = root.querySelector('#recap-sim-step');
@@ -1079,11 +1130,14 @@
 
         var pct = 15;
         recapInterval = setInterval(function () {
+          if (!bar || !document.body.contains(bar)) {
+            cleanupRecapInterval();
+            return;
+          }
           pct = Math.min(100, pct + 22);
-          if (bar) bar.style.width = pct + '%';
+          bar.style.width = pct + '%';
           if (pct >= 100) {
-            clearInterval(recapInterval);
-            recapInterval = null;
+            cleanupRecapInterval();
             var latest = App.Store.getState();
             App.Store.setState({
               content: Object.assign({}, latest.content, {
@@ -1101,10 +1155,14 @@
     });
   }
 
+  window.addEventListener('pagehide', cleanupAll);
+
   App.StageStudio = {
     renderMainStage: renderMainStage,
     renderMiniPlayer: renderMiniPlayer,
     triggerReaction: triggerReaction,
-    runRecapSimulation: runRecapSimulation
+    runRecapSimulation: runRecapSimulation,
+    cleanupStageTimers: cleanupStageTimers,
+    cleanupAll: cleanupAll
   };
 })(window.ZonlasApp = window.ZonlasApp || {});

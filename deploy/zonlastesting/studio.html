@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F8F9FB">
   <meta name="referrer" content="no-referrer">
-  <title>Zonlas Studio</title>
+  <title>ZONLAS Studio</title>
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,12 +17,14 @@
     document.querySelector('meta[name="theme-color"]').content = document.documentElement.dataset.theme === 'light' ? '#F8F9FB' : '#0b0f17';
   </script>
   <link rel="stylesheet" href="./assets/css/tokens.css">
+  <link rel="stylesheet" href="./liquid-glass.css">
   <link rel="stylesheet" href="./studio.css">
+  <script defer src="./liquid-glass.js"></script>
   <script type="module" src="./studio.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Đến sân khấu</a>
-  <div id="app"><main class="connection-page" id="main"><img width="44" height="44" src="./assets/mark.svg" alt="Zonlas"><p>Đang kết nối với Zonlas Studio…</p></main></div>
+  <div id="app"><main class="connection-page" id="main"><img width="44" height="44" src="./assets/mark.svg" alt="ZONLAS"><h1>ZONLAS Studio</h1><p>Đang kết nối phòng sự kiện…</p></main></div>
   <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
   <div id="notice" class="notice" role="status" hidden></div>
 </body>

@@ -2,7 +2,7 @@
   'use strict';
 
   var lastSnapshot = null;
-  var embeddedExperience = location.pathname.endsWith('/experience') && window.parent !== window;
+  var embeddedExperience = location.pathname === '/experience' && window.parent !== window;
 
   function esc(val) {
     return App.Utils.escapeHtml(val);
@@ -262,14 +262,60 @@
     }
   }
 
+  function renderLiveRoomContextBar(el, state) {
+    if (!el) return;
+    var lr = state && state.liveRoom;
+    if (!lr) {
+      el.setAttribute('hidden', '');
+      el.innerHTML = '';
+      return;
+    }
+
+    var ev = App.Store.getCurrentEvent();
+    var en = isEn(state);
+    var phaseMeta = App.Store.getLivePhaseMeta(lr.phase, en);
+    var roleLabel = App.Store.getRoleBadgeLabel(state);
+    var staffRoleAttr = lr.staffRole || (state.role === 'host' ? 'owner' : (state.role === 'speaker' ? 'speaker' : 'audience'));
+    var userName = (state.user && state.user.name) || lr.userName || roleLabel;
+    var agendaList = (ev && ev.agenda) || [];
+    var activeAgenda = agendaList.find(function (a) { return a.status === 'Đang phát' || a.rawStatus === 'active'; });
+
+    el.removeAttribute('hidden');
+    el.innerHTML =
+      '<div class="lrc-primary">' +
+        '<span class="z-badge ' + esc(phaseMeta.badgeClass) + '">' + esc(phaseMeta.label) + '</span>' +
+        '<strong class="lrc-title" title="' + esc(ev.title) + '">' + esc(ev.title) + '</strong>' +
+        (lr.code ? '<span class="lrc-code">' + esc(lr.code) + '</span>' : '') +
+      '</div>' +
+      '<div class="lrc-meta">' +
+        '<span class="lrc-role-badge" data-staff-role="' + esc(staffRoleAttr) + '">' + esc(roleLabel) + '</span>' +
+        '<span class="lrc-user">' + esc(userName) + (lr.speaker && state.role !== 'speaker' ? (' · ' + esc(lr.speaker)) : '') + '</span>' +
+        (agendaList.length
+          ? '<button type="button" class="lrc-agenda-pill" id="btn-lrc-agenda">' +
+              esc(activeAgenda ? ('Đang diễn ra: ' + activeAgenda.title) : ('Kịch bản (' + agendaList.length + ')')) +
+            '</button>'
+          : '') +
+      '</div>';
+
+    var agendaBtn = el.querySelector('#btn-lrc-agenda');
+    if (agendaBtn && App.Zones && typeof App.Zones.openLobbyAgendaModal === 'function') {
+      agendaBtn.addEventListener('click', function () {
+        App.Zones.openLobbyAgendaModal(App.Store.getCurrentEvent());
+      });
+    }
+  }
+
   function renderVenueHeader(el, state) {
     if (!el) return;
     var ev = App.Store.getCurrentEvent();
     var tierCfg = App.Store.getTierConfig();
-    var roleCfg = App.DATA.ROLES[state.role] || App.DATA.ROLES.attendee;
     var isWhiteLabel = Boolean(tierCfg.whiteLabel);
-    var domainText = isWhiteLabel ? ev.whiteLabelDomain : ev.subdomain;
+    var lr = state.liveRoom;
+    var domainText = lr && lr.code ? ('Mã phòng: ' + lr.code) : (isWhiteLabel ? ev.whiteLabelDomain : ev.subdomain);
     var savedCount = (state.user && state.user.savedCards) ? state.user.savedCards.length : 0;
+    var roleLabel = App.Store.getRoleBadgeLabel(state);
+    var showDemoBtn = !lr || state.role === 'host';
+    var phaseMeta = lr ? App.Store.getLivePhaseMeta(lr.phase, isEn(state)) : null;
 
     var tFn = App.Utils.t;
     el.innerHTML =
@@ -282,14 +328,15 @@
           '<div class="vh-subdomain">' +
             '<code>' + esc(domainText) + '</code>' +
             '<span class="vh-dot">·</span>' +
-            '<span>' + esc(tierCfg.name) + '</span>' +
+            '<span>' + esc(phaseMeta ? phaseMeta.label : tierCfg.name) + '</span>' +
             '<span class="vh-dot">·</span>' +
-            '<span class="vh-role-tag">' + esc(isEn(state) ? roleCfg.nameEn : roleCfg.shortLabel) + '</span>' +
+            '<span class="vh-role-tag">' + esc(roleLabel) + '</span>' +
+            (lr && state.user && state.user.name ? ('<span class="vh-dot">·</span><span>' + esc(state.user.name) + '</span>') : '') +
           '</div>' +
         '</div>' +
       '</div>' +
       '<div class="vh-actions">' +
-        '<button type="button" class="vh-btn' + (!state.demoBarHidden ? ' is-active' : '') + '" data-vh-action="demo" aria-expanded="' + (!state.demoBarHidden) + '" aria-controls="demo-bar">' + esc(tFn('demoControls')) + '</button>' +
+        (showDemoBtn ? '<button type="button" class="vh-btn' + (!state.demoBarHidden ? ' is-active' : '') + '" data-vh-action="demo" aria-expanded="' + (!state.demoBarHidden) + '" aria-controls="demo-bar">' + esc(tFn('demoControls')) + '</button>' : '') +
         '<button type="button" class="vh-btn" data-vh-action="ticket">' + esc(tFn('myTicket')) + (savedCount > 0 ? ' (' + savedCount + ')' : '') + '</button>' +
         '<button type="button" class="vh-btn' + (state.drawerOpen ? ' is-active' : '') + '" data-vh-action="drawer" aria-controls="engagement-drawer" aria-expanded="' + (state.drawerOpen ? 'true' : 'false') + '">' +
           esc(tFn('engage')) +
@@ -298,9 +345,12 @@
         '<button type="button" class="vh-btn vh-btn-leave" data-vh-action="leave">' + esc(tFn('leaveRoom')) + '</button>' +
       '</div>';
 
-    el.querySelector('[data-vh-action="demo"]').addEventListener('click', function () {
-      App.Store.setState({ demoBarHidden: !state.demoBarHidden }, 'demoBarToggle');
-    });
+    var demoActionBtn = el.querySelector('[data-vh-action="demo"]');
+    if (demoActionBtn) {
+      demoActionBtn.addEventListener('click', function () {
+        App.Store.setState({ demoBarHidden: !state.demoBarHidden }, 'demoBarToggle');
+      });
+    }
     el.querySelector('[data-vh-action="ticket"]').addEventListener('click', openTicketWalletModal);
     el.querySelector('[data-vh-action="drawer"]').addEventListener('click', function () {
       App.Store.setState({ drawerOpen: !state.drawerOpen }, 'drawerToggle');
@@ -503,6 +553,23 @@
       venueEl.classList.toggle('has-drawer-open', Boolean(state.drawerOpen));
     }
 
+    if (state.liveRoom && state.liveRoom.title && (!prevState || prevState.liveRoom !== state.liveRoom || viewChanged)) {
+      document.title = state.liveRoom.title + ' — ZONLAS.';
+    }
+
+    if (state.view !== 'venue') {
+      if (App.StageStudio && typeof App.StageStudio.cleanupAll === 'function') {
+        App.StageStudio.cleanupAll();
+      }
+      if (App.Zones && typeof App.Zones.cleanupTimers === 'function') {
+        App.Zones.cleanupTimers();
+      }
+    } else if (state.activeZone !== 'main-stage') {
+      if (App.StageStudio && typeof App.StageStudio.cleanupStageTimers === 'function') {
+        App.StageStudio.cleanupStageTimers();
+      }
+    }
+
     if (state.view === 'portal') {
       if (
         viewChanged ||
@@ -542,6 +609,7 @@
     var demoBarEl = document.getElementById('demo-bar');
     var headerEl = document.getElementById('venue-header');
     var railEl = document.getElementById('zone-rail');
+    var liveBarEl = document.getElementById('live-room-context-bar');
     var stageMountEl = document.getElementById('zone-stage-mount');
     var miniEl = document.getElementById('mini-player-mount');
     var drawerEl = document.getElementById('engagement-drawer');
@@ -550,6 +618,18 @@
     if (
       viewChanged ||
       !prevState ||
+      prevState.liveRoom !== state.liveRoom ||
+      prevState.role !== state.role ||
+      prevState.uiLang !== state.uiLang ||
+      (prevState.user && state.user && prevState.user.name !== state.user.name)
+    ) {
+      renderLiveRoomContextBar(liveBarEl, state);
+    }
+
+    if (
+      viewChanged ||
+      !prevState ||
+      prevState.liveRoom !== state.liveRoom ||
       prevState.role !== state.role ||
       prevState.tier !== state.tier ||
       prevState.lowBandwidth3g !== state.lowBandwidth3g ||
@@ -564,6 +644,7 @@
     if (
       viewChanged ||
       !prevState ||
+      prevState.liveRoom !== state.liveRoom ||
       prevState.eventId !== state.eventId ||
       prevState.tier !== state.tier ||
       prevState.role !== state.role ||
@@ -574,7 +655,7 @@
       prevState.activeZone !== state.activeZone ||
       prevState.chatMessages !== state.chatMessages ||
       prevState.qaQuestions !== state.qaQuestions ||
-      (prevState.user && state.user && prevState.user.savedCards !== state.user.savedCards)
+      (prevState.user && state.user && (prevState.user.savedCards !== state.user.savedCards || prevState.user.name !== state.user.name))
     ) {
       renderVenueHeader(headerEl, state);
     }
@@ -591,19 +672,27 @@
     }
 
     // Targeted re-render for #zone-stage-mount so active <video> streams and inputs aren't clobbered
-    var stageNeedRender =
-      viewChanged ||
-      !prevState ||
-      prevState.activeZone !== state.activeZone ||
-      prevState.eventId !== state.eventId ||
-      prevState.tier !== state.tier ||
-      prevState.role !== state.role ||
-      prevState.uiLang !== state.uiLang ||
-      prevState.lowBandwidth3g !== state.lowBandwidth3g ||
-      prevState.brandTheme !== state.brandTheme ||
-      prevState.brandTicker !== state.brandTicker;
+    var skipStageDomReset =
+      reason === 'viralQuoteInput' ||
+      reason === 'contentSearchInput' ||
+      reason === 'speedTimerTick';
 
-    if (!stageNeedRender && prevState) {
+    var stageNeedRender =
+      !skipStageDomReset && (
+        viewChanged ||
+        !prevState ||
+        prevState.liveRoom !== state.liveRoom ||
+        prevState.activeZone !== state.activeZone ||
+        prevState.eventId !== state.eventId ||
+        prevState.tier !== state.tier ||
+        prevState.role !== state.role ||
+        prevState.uiLang !== state.uiLang ||
+        prevState.lowBandwidth3g !== state.lowBandwidth3g ||
+        prevState.brandTheme !== state.brandTheme ||
+        prevState.brandTicker !== state.brandTicker
+      );
+
+    if (!skipStageDomReset && !stageNeedRender && prevState) {
       var z = state.activeZone;
       if (z === 'main-stage') {
         stageNeedRender =
@@ -638,6 +727,7 @@
     if (
       viewChanged ||
       !prevState ||
+      prevState.liveRoom !== state.liveRoom ||
       prevState.activeZone !== state.activeZone ||
       prevState.eventId !== state.eventId ||
       prevState.tier !== state.tier ||
@@ -652,6 +742,7 @@
     if (
       viewChanged ||
       !prevState ||
+      prevState.liveRoom !== state.liveRoom ||
       prevState.drawerOpen !== state.drawerOpen ||
       prevState.drawerTab !== state.drawerTab ||
       prevState.chatMessages !== state.chatMessages ||
@@ -681,6 +772,7 @@
     if (
       viewChanged ||
       !prevState ||
+      prevState.liveRoom !== state.liveRoom ||
       prevState.role !== state.role ||
       prevState.tier !== state.tier ||
       prevState.lowBandwidth3g !== state.lowBandwidth3g ||
@@ -701,7 +793,7 @@
 
     if (e.key === 'Escape') {
       if (modalOpen) {
-        App.Utils.closeModal();
+        // Modal's own keydown handler in state.js closes it without duplicate invocation
         return;
       }
       if (App.DrawerSupport && typeof App.DrawerSupport.closeAiPanelIfOpen === 'function') {
@@ -754,22 +846,55 @@
 
   function bootstrap() {
     var initialState = App.Store.restoreSession();
-    if (embeddedExperience) {
-      var params = new URLSearchParams(location.search);
-      var previewRole = App.DATA.ROLES[params.get('role')] ? params.get('role') : 'attendee';
-      var previewZone = App.DATA.ZONES.some(function (zone) { return zone.id === params.get('zone'); }) ? params.get('zone') : 'lobby';
-      document.documentElement.dataset.embedded = 'true';
+    var params = new URLSearchParams(location.search);
+    var rawRoleParam = (params.get('role') || '').toLowerCase();
+    var mappedParamRole = rawRoleParam === 'audience' ? 'attendee' : (App.DATA.ROLES[rawRoleParam] ? rawRoleParam : 'attendee');
+    var paramZone = App.DATA.ZONES.some(function (zone) { return zone.id === params.get('zone'); }) ? params.get('zone') : 'lobby';
+    var hasDirectContextParams = Boolean(params.get('code') || params.get('title') || params.get('zone'));
+
+    if (embeddedExperience || (location.pathname === '/experience' && hasDirectContextParams)) {
+      if (embeddedExperience) {
+        document.documentElement.dataset.embedded = 'true';
+      }
       App.Store.selectEvent('b2b_pro');
       initialState = App.Store.setState({
         view: 'venue',
-        role: previewRole,
-        activeZone: previewZone
+        role: mappedParamRole,
+        activeZone: paramZone
       }, 'embeddedInit');
-      window.addEventListener('message', function (event) {
-        if (event.origin !== location.origin || event.source !== window.parent || !event.data || event.data.type !== 'zonlas-preview-zone') return;
-        if (App.Store.getState().activeZone !== event.data.zone) navigateToZone(event.data.zone, 'embeddedNavigation');
-      });
+      if (params.get('title') || params.get('code') || params.get('staffRole') || params.get('userName') || params.get('phase')) {
+        initialState = App.Store.applyLiveRoomContext({
+          id: params.get('r') || params.get('room') || params.get('id') || '',
+          code: params.get('code') || '',
+          title: params.get('title') || '',
+          speaker: params.get('speaker') || '',
+          phase: params.get('phase') || 'ready',
+          role: rawRoleParam || mappedParamRole,
+          staffRole: params.get('staffRole') || '',
+          userName: params.get('userName') || ''
+        });
+      }
     }
+
+    window.addEventListener('message', function (event) {
+      if (event.origin !== location.origin) return;
+      if (embeddedExperience && event.source !== window.parent) return;
+      var data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'zonlas-preview-zone') {
+        if (data.zone && App.Store.getState().activeZone !== data.zone) {
+          navigateToZone(data.zone, 'embeddedNavigation');
+        }
+        return;
+      }
+      if (data.type === 'zonlas-room-context' && data.room && typeof data.room === 'object') {
+        if (App.Store.getState().view !== 'venue') {
+          App.Store.setState({ view: 'venue' }, 'liveRoomView');
+        }
+        App.Store.applyLiveRoomContext(data.room);
+      }
+    });
+
     lastSnapshot = initialState;
 
     App.Store.subscribe(function (nextState, reason, prevState) {
@@ -783,6 +908,10 @@
 
     document.addEventListener('keydown', handleKeyboardShortcuts);
     syncViews(initialState, null, 'init');
+
+    if (embeddedExperience) {
+      window.parent.postMessage({ type: 'zonlas-experience-ready' }, location.origin);
+    }
   }
 
   App.AppController = {

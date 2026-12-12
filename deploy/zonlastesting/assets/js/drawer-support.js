@@ -25,12 +25,15 @@
 
   function roleBadgeLabel(roleId) {
     var map = {
-      host: 'BTC / Đạo diễn',
+      owner: 'Điều phối',
+      cohost: 'Đồng điều phối',
+      host: 'Điều phối',
       speaker: 'Diễn giả',
       exhibitor: 'Nhà tài trợ',
-      attendee: 'Đại biểu'
+      audience: 'Người tham dự',
+      attendee: 'Người tham dự'
     };
-    return map[roleId] || 'Đại biểu';
+    return map[roleId] || 'Người tham dự';
   }
 
   function isUserMuted(state, userId, senderName) {

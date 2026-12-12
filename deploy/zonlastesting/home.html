@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F8F9FB">
+  <title>ZONLAS. — Sự kiện trực tuyến</title>
+  <meta name="description" content="Tham dự sự kiện trực tuyến bằng mã phòng, hoặc tự mở phòng sự kiện mới cho tổ chức và khách mời trên ZONLAS.">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <script>
+    (() => {
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem('zonlas-theme'); } catch { }
+      const prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (prefersDark ? 'dark' : 'light');
+      document.documentElement.dataset.theme = theme;
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.content = theme === 'dark' ? '#0b0f17' : '#F8F9FB';
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+  <link rel="stylesheet" href="./liquid-glass.css">
+  <link rel="stylesheet" href="./home.css">
+  <script defer src="./liquid-glass.js"></script>
+  <script type="module" src="./home.js"></script>
+</head>
+<body>
+  <a class="skip" href="#dau-trang">Đến nội dung chính</a>
+
+  <header class="masthead">
+    <div class="wrap nav">
+      <a class="brand" href="#dau-trang" aria-label="ZONLAS., về đầu trang">
+        <img src="./assets/mark.svg" alt="" width="34" height="34">
+        <span>ZONLAS<span class="brand-dot">.</span></span>
+      </a>
+      <nav id="home-nav" aria-label="Điều hướng chính">
+        <a href="#dau-trang">Tạo / Vào phòng</a>
+        <a href="#phong-dang-mo">Phòng của bạn</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" class="nav-theme-btn" id="theme-toggle" aria-label="Chuyển sang giao diện tối" title="Chuyển sang giao diện tối"></button>
+        <div id="auth-nav-slot" class="auth-nav-slot">
+          <button type="button" class="nav-auth-btn" id="btn-open-auth">Đăng nhập</button>
+        </div>
+        <button type="button" class="nav-menu-btn" id="btn-home-menu" aria-label="Mở menu điều hướng" aria-expanded="false" aria-controls="home-nav">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="dau-trang">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow hero-kicker"><span class="signal"></span> SỰ KIỆN TRỰC TUYẾN</p>
+          <h1 id="hero-title"><span>ZONLAS<span class="title-dot">.</span></span><small>Tham dự bằng mã phòng hoặc mở sự kiện mới</small></h1>
+          <p class="hero-description">Một cổng chung cho cả người tham dự, diễn giả và ban tổ chức: nhập mã để vào đúng vai trò của bạn, hoặc tự mở phòng sự kiện mới chỉ trong vài bước.</p>
+          <div class="hero-badges" aria-label="Giá trị cốt lõi ZONLAS">
+            <span><b>3 vai trò &amp; Phòng chờ</b> Chạy thử kín, hậu trường riêng</span>
+            <span><b>Cloud Deck &amp; Âm thanh</b> Slide PDF sắc nét, nhạc tự hạ</span>
+            <span><b>Gian hàng &amp; Kết nối</b> Thu Lead, danh thiếp QR, bàn nhóm</span>
+            <span><b>Vé QR &amp; Biên bản</b> Điểm danh, hỏi đáp, quay số &amp; tổng kết</span>
+          </div>
+        </div>
+
+        <section class="launch-card" aria-label="Tạo phòng sự kiện hoặc tham gia bằng mã phòng">
+          <div class="launch-tabs" role="tablist" aria-label="Chọn chế độ">
+            <button type="button" role="tab" id="tab-create" class="launch-tab is-active" aria-selected="true" aria-controls="panel-create" tabindex="0">Tạo phòng sự kiện</button>
+            <button type="button" role="tab" id="tab-join" class="launch-tab" aria-selected="false" aria-controls="panel-join" tabindex="-1">Vào bằng mã phòng</button>
+          </div>
+
+          <form id="panel-create" class="launch-form" role="tabpanel" aria-labelledby="tab-create">
+            <div class="field">
+              <label for="create-title">Tên sự kiện</label>
+              <input id="create-title" name="title" type="text" maxlength="90" placeholder="VD: Hội thảo Chuyển đổi số SME" value="Diễn đàn Chuyển đổi số SME">
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="create-speaker">Tên diễn giả chính</label>
+                <input id="create-speaker" name="speaker" type="text" maxlength="55" placeholder="VD: TS. Lê Quốc Dũng" value="TS. Lê Quốc Dũng">
+              </div>
+              <div class="field">
+                <label for="create-org">Tên tổ chức / Đơn vị tổ chức</label>
+                <input id="create-org" name="organization" type="text" maxlength="80" placeholder="VD: Công ty ABC / ĐH Duy Tân">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="create-scheduled-start">Thời gian dự kiến <span>(tùy chọn)</span></label>
+                <input id="create-scheduled-start" name="scheduledStart" type="datetime-local">
+              </div>
+              <div class="field">
+                <label for="create-duration">Thời lượng dự kiến</label>
+                <select id="create-duration" name="durationMinutes">
+                  <option value="45">45 phút</option>
+                  <option value="60">60 phút</option>
+                  <option value="90" selected>90 phút</option>
+                  <option value="120">120 phút</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="create-access-policy">Chính sách tham dự</label>
+              <select id="create-access-policy" name="accessPolicy">
+                <option value="open" selected>Mở đăng ký — cấp vé QR tự động</option>
+                <option value="approval">Duyệt trước — chủ phòng phê duyệt mới vào phòng</option>
+                <option value="invite-only">Chỉ khách mời — theo danh sách email</option>
+              </select>
+            </div>
+            <p class="form-error" id="create-error" role="alert" hidden></p>
+            <button type="submit" class="button button-primary launch-submit" id="btn-create-submit">Tạo phòng sự kiện <span aria-hidden="true">→</span></button>
+            <p class="launch-hint launch-auth-hint" id="create-auth-hint">Bấm Tạo phòng sẽ mời bạn đăng nhập nhanh chỉ với 1 bước.</p>
+            <p class="launch-hint">Phòng mới mở ở chế độ chuẩn bị trước giờ phát; khách tham dự sẽ đợi tại Phòng chờ cho đến khi bạn bắt đầu.</p>
+          </form>
+
+          <form id="panel-join" class="launch-form" role="tabpanel" aria-labelledby="tab-join" hidden>
+            <div class="field">
+              <label for="join-code">Mã phòng sự kiện</label>
+              <input id="join-code" name="code" type="text" maxlength="16" placeholder="VD: ZNL-4821" autocomplete="off" required>
+            </div>
+            <p class="form-error" id="join-error" role="alert" hidden></p>
+            <button type="submit" class="button button-primary launch-submit" id="btn-join-submit">Vào phòng sự kiện <span aria-hidden="true">→</span></button>
+            <p class="launch-hint">Tự động đưa bạn vào đúng vai trò (Khách tham dự, Diễn giả hoặc Điều phối), hoặc quét mã QR tại <a href="/join">/join</a>.</p>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <section class="section wrap rooms-section" id="phong-dang-mo" aria-labelledby="rooms-title">
+      <div class="section-head-inline">
+        <div>
+          <p class="eyebrow">SỰ KIỆN CỦA BẠN</p>
+          <h2 id="rooms-title">Phòng của bạn</h2>
+        </div>
+        <div class="rooms-controls">
+          <label class="rooms-filter-toggle" id="rooms-filter-toggle" for="toggle-show-ended" hidden>
+            <input type="checkbox" id="toggle-show-ended">
+            <span>Hiện sự kiện đã kết thúc</span>
+          </label>
+          <button type="button" class="button button-outline btn-compact" id="btn-refresh-rooms">Làm mới</button>
+        </div>
+      </div>
+      <div id="live-rooms-grid" class="rooms-grid" aria-live="polite">
+        <p class="rooms-empty">Đang tải danh sách phòng…</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <a class="brand" href="#dau-trang"><img src="./assets/mark.svg" alt="" width="24" height="24"><span>ZONLAS<span class="brand-dot">.</span></span></a>
+    <a href="#dau-trang">Về đầu trang <span aria-hidden="true">↑</span></a>
+  </footer>
+
+  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-dialog-title">
+    <div class="auth-dialog-head">
+      <h2 id="auth-dialog-title">Tài khoản ZONLAS</h2>
+      <button type="button" class="auth-close-btn" id="btn-close-auth" aria-label="Đóng hộp thoại">×</button>
+    </div>
+    <div class="auth-tabs" role="tablist" aria-label="Chọn hình thức xác thực">
+      <button type="button" role="tab" id="auth-tab-login" class="launch-tab is-active" aria-selected="true" tabindex="0">Đăng nhập</button>
+      <button type="button" role="tab" id="auth-tab-register" class="launch-tab" aria-selected="false" tabindex="-1">Tạo tài khoản</button>
+    </div>
+    <p id="auth-context-hint" class="auth-hint" hidden></p>
+    <form id="auth-form" class="launch-form" novalidate>
+      <div class="field" id="auth-name-wrap" hidden>
+        <label for="auth-name">Họ và tên</label>
+        <input id="auth-name" name="name" type="text" maxlength="80" placeholder="VD: Nguyễn Minh Quân" autocomplete="name">
+      </div>
+      <div class="field" id="auth-type-wrap" hidden>
+        <label for="auth-account-type">Bạn tham gia với tư cách</label>
+        <select id="auth-account-type" name="accountType">
+          <option value="individual" selected>Cá nhân (Khách mời / Diễn giả / Sinh viên)</option>
+          <option value="organization">Tổ chức / CLB / Trường học</option>
+          <option value="business">Doanh nghiệp / Công ty / Agency</option>
+        </select>
+      </div>
+      <div class="field" id="auth-org-wrap" hidden>
+        <label for="auth-org" id="auth-org-label">Đơn vị / Trường học <span>(tùy chọn)</span></label>
+        <input id="auth-org" name="org" type="text" maxlength="100" placeholder="VD: Công ty ABC / ĐH Duy Tân" autocomplete="organization">
+      </div>
+      <div class="field" id="auth-role-wrap" hidden>
+        <label for="auth-role-title" id="auth-role-label">Chức danh / Vai trò <span>(tùy chọn)</span></label>
+        <input id="auth-role-title" name="roleTitle" type="text" maxlength="80" placeholder="VD: Marketing Lead / Sinh viên / Diễn giả" autocomplete="organization-title">
+      </div>
+      <div class="field">
+        <label for="auth-email">Tài khoản / Email</label>
+        <input id="auth-email" name="email" type="text" maxlength="120" placeholder="Email hoặc tên tài khoản" value="1" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="auth-password">Mật khẩu <span>(dùng thử: 1)</span></label>
+        <input id="auth-password" name="password" type="password" minlength="1" maxlength="128" placeholder="Nhập mật khẩu" value="1" autocomplete="current-password" required>
+      </div>
+      <p class="form-error" id="auth-error" role="alert" hidden></p>
+      <button type="submit" class="button button-primary launch-submit" id="auth-submit-btn">Đăng nhập →</button>
+    </form>
+  </dialog>
+</body>
+</html>

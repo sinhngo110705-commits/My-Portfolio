@@ -147,7 +147,10 @@ export class StudioAudioEngine {
     if (!ctx) return false;
     if (ctx.state === 'suspended') {
       try {
-        await ctx.resume();
+        await Promise.race([
+          ctx.resume(),
+          new Promise(resolve => setTimeout(resolve, 350))
+        ]);
       } catch {
         return false;
       }

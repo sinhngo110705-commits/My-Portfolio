@@ -8,7 +8,7 @@ import { onRequest as vAvatarHandler } from '../functions/api/user/v-avatar.js';
 import { onRequest as adminManageHandler } from '../functions/api/admin/manage.js';
 import { onRequest as smmHandler } from '../functions/api/smm.js';
 import { serveZonlas } from '../deploy/zonlastesting/worker.mjs';
-import { BASE_PATH as ZONLAS_PATH } from '../deploy/zonlastesting/public/site-path.mjs';
+import { BASE_PATH as ZONLAS_PATH } from '../deploy/zonlastesting/site-path.mjs';
 
 export { ZonlasRuntime } from '../deploy/zonlastesting/worker.mjs';
 

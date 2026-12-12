@@ -2,7 +2,7 @@
   'use strict';
 
   var STORAGE_KEY = 'zonlas_prototype_session_v2';
-  var embeddedExperience = location.pathname.endsWith('/experience') && window.parent !== window;
+  var embeddedExperience = location.pathname === '/experience' && window.parent !== window;
 
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -105,6 +105,7 @@
       view: 'portal',
       activeZone: 'lobby',
       role: 'attendee',
+      liveRoom: null,
       uiLang: 'vi',
       lowBandwidth3g: false,
       demoBarHidden: true,
@@ -140,7 +141,7 @@
         muted: false
       },
       auditLog: [
-        { time: nowHHMM(), action: 'INIT', detail: 'Khởi tạo hạ tầng sự kiện Zonlas Zero-Build' }
+        { time: nowHHMM(), action: 'INIT', detail: 'Khởi tạo không gian sự kiện Zonlas' }
       ]
     }, base);
   }
@@ -195,8 +196,265 @@
     };
   }
 
+  function makeInitials(name) {
+    var parts = String(name || 'ZN').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'ZN';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  }
+
+  function mapLiveRole(rawRole, staffRole) {
+    var r = String(rawRole || '').trim().toLowerCase();
+    var sr = String(staffRole || '').trim().toLowerCase();
+    if (r === 'host' || sr === 'owner' || sr === 'cohost') return 'host';
+    if (r === 'speaker' || sr === 'speaker') return 'speaker';
+    if (r === 'exhibitor') return 'exhibitor';
+    return 'attendee';
+  }
+
+  function getRoleBadgeLabel(targetState) {
+    var st = targetState || state;
+    var en = st && st.uiLang === 'en';
+    var lr = st && st.liveRoom;
+    if (lr) {
+      var sr = String(lr.staffRole || '').toLowerCase();
+      if (sr === 'cohost') return en ? 'Co-Host' : 'Đồng điều phối';
+      if (sr === 'owner' || st.role === 'host') return en ? 'Host' : 'Điều phối';
+      if (sr === 'speaker' || st.role === 'speaker') return en ? 'Speaker' : 'Diễn giả';
+      if (st.role === 'exhibitor') return en ? 'Exhibitor' : 'Nhà tài trợ';
+      return en ? 'Attendee' : 'Người tham dự';
+    }
+    var roleCfg = (App.DATA.ROLES && App.DATA.ROLES[st.role]) || App.DATA.ROLES.attendee;
+    return en ? roleCfg.nameEn : roleCfg.shortLabel;
+  }
+
+  function getLivePhaseMeta(phase, en) {
+    var p = String(phase || 'ready').toLowerCase();
+    if (p === 'live') {
+      return { id: 'live', label: en ? 'Live' : 'Đang diễn ra', badgeClass: 'z-badge-live' };
+    }
+    if (p === 'rehearsal') {
+      return { id: 'rehearsal', label: en ? 'Dry run' : 'Đang chạy thử', badgeClass: 'z-badge-amber' };
+    }
+    if (p === 'ended') {
+      return { id: 'ended', label: en ? 'Ended' : 'Đã kết thúc', badgeClass: 'z-badge-emerald' };
+    }
+    return { id: 'ready', label: en ? 'Scheduled' : 'Chuẩn bị', badgeClass: 'z-badge-amber' };
+  }
+
+  function mapAgendaStatusLabel(rawStatus) {
+    var s = String(rawStatus || 'pending').toLowerCase();
+    if (s === 'active' || s === 'live' || s === 'đang phát') return 'Đang phát';
+    if (s === 'done' || s === 'completed' || s === 'đã xong') return 'Đã xong';
+    return 'Sắp diễn ra';
+  }
+
+  function buildLiveAgenda(agendaList) {
+    if (!Array.isArray(agendaList) || !agendaList.length) return null;
+    return agendaList.map(function (item, idx) {
+      var title = String((item && item.title) || ('Phiên ' + (idx + 1))).trim();
+      var speaker = String((item && item.speaker) || '').trim();
+      var durationMin = Number(item && item.durationMin) || 0;
+      var zoneParts = [];
+      if (speaker) zoneParts.push(speaker);
+      if (durationMin > 0) zoneParts.push(durationMin + ' phút');
+      return {
+        id: String((item && item.id) || ('live-ag-' + idx)),
+        time: String((item && item.time) || ('Mục ' + (idx + 1))).trim(),
+        shortTitle: title,
+        shortTitleEn: title,
+        title: title,
+        speaker: speaker,
+        durationMin: durationMin,
+        zone: zoneParts.join(' · ') || 'Sân khấu chính',
+        status: mapAgendaStatusLabel(item && item.status),
+        rawStatus: String((item && item.status) || 'pending').toLowerCase()
+      };
+    });
+  }
+
+  function buildLiveRecap(lr, baseEv) {
+    var baseRecap = (baseEv && baseEv.recap) ? clone(baseEv.recap) : { title: '', summary: '', speakerHighlights: [], actionItems: [] };
+    var roomTitle = lr.title || baseEv.title;
+    var roomCode = lr.code || '';
+    var speakerName = lr.speaker || ((baseEv.speakers && baseEv.speakers[0] && baseEv.speakers[0].name) || 'Diễn giả chính');
+    var phaseMeta = getLivePhaseMeta(lr.phase, false);
+    var agendaItems = Array.isArray(lr.agenda) ? lr.agenda : [];
+    var doneCount = agendaItems.filter(function (a) { return String(a.status || '').toLowerCase() === 'done'; }).length;
+    var activeItem = agendaItems.find(function (a) { return String(a.status || '').toLowerCase() === 'active'; });
+
+    var summaryParts = [
+      'Biên bản tổng hợp cho sự kiện "' + roomTitle + '"' + (roomCode ? ' (Mã phòng ' + roomCode + ')' : '') + '.',
+      'Trạng thái hiện tại: ' + phaseMeta.label + ' · Diễn giả chính: ' + speakerName + '.'
+    ];
+    if (agendaItems.length) {
+      summaryParts.push(
+        'Tiến độ lịch trình: ' + doneCount + '/' + agendaItems.length + ' mục hoàn tất' +
+        (activeItem ? (' · Đang diễn ra: ' + activeItem.title + '.') : '.')
+      );
+    }
+
+    var highlights = (baseRecap.speakerHighlights || []).slice();
+    if (highlights.length) {
+      highlights[0] = Object.assign({}, highlights[0], {
+        speaker: speakerName,
+        quote: activeItem
+          ? ('Trọng tâm phiên "' + activeItem.title + '" thuộc sự kiện ' + roomTitle + '.')
+          : ('Nội dung chính của "' + roomTitle + '" được đồng bộ trực tiếp từ phòng sự kiện Zonlas.')
+      });
+    } else {
+      highlights.push({
+        speaker: speakerName,
+        timestamp: '00:42',
+        quote: 'Trọng tâm phiên trình bày của ' + roomTitle + '.'
+      });
+    }
+
+    var actionItems = agendaItems.length
+      ? agendaItems.map(function (a, idx) {
+          return {
+            id: 'live-act-' + (a.id || idx),
+            task: (a.time ? ('[' + a.time + '] ') : '') + a.title + (a.speaker ? (' — ' + a.speaker) : '')
+          };
+        })
+      : (baseRecap.actionItems || []);
+
+    return Object.assign({}, baseRecap, {
+      title: 'Biên bản sự kiện · ' + roomTitle,
+      summary: summaryParts.join(' '),
+      speakerHighlights: highlights,
+      actionItems: actionItems
+    });
+  }
+
   function getCurrentEvent() {
-    return App.DATA.EVENTS[state.eventId] || App.DATA.EVENTS.b2b_pro;
+    var base = App.DATA.EVENTS[state.eventId] || App.DATA.EVENTS.b2b_pro;
+    var lr = state.liveRoom;
+    if (!lr) return base;
+
+    var liveSpeakers = (base.speakers || []).slice();
+    if (lr.speaker) {
+      var primarySpeaker = {
+        id: 'live-spk-0',
+        name: lr.speaker,
+        title: 'Diễn giả chính · ' + (lr.title || 'Zonlas Live'),
+        session: lr.title || base.title,
+        initials: makeInitials(lr.speaker),
+        color: '#B6112E'
+      };
+      if (liveSpeakers.length) {
+        liveSpeakers[0] = primarySpeaker;
+      } else {
+        liveSpeakers = [primarySpeaker];
+      }
+    }
+
+    var mappedAgenda = buildLiveAgenda(lr.agenda);
+    var phaseMeta = getLivePhaseMeta(lr.phase, state.uiLang === 'en');
+
+    return Object.assign({}, base, {
+      id: lr.id || base.id,
+      code: lr.code || '',
+      title: lr.title || base.title,
+      subtitle: (lr.code ? ('Mã phòng ' + lr.code + ' · ') : '') + (lr.speaker ? ('Diễn giả: ' + lr.speaker) : base.subtitle),
+      organizer: lr.title || base.organizer,
+      subdomain: lr.code ? ('zonlas.live/join/' + lr.code) : base.subdomain,
+      dateLabel: phaseMeta.label + (lr.code ? (' · Mã ' + lr.code) : ''),
+      speakers: liveSpeakers,
+      agenda: mappedAgenda || base.agenda,
+      recap: buildLiveRecap(lr, base)
+    });
+  }
+
+  var lastAutoViralQuote = 'Kết nối B2B chuẩn hóa, vượt mọi khoảng cách địa lý cùng Zonlas.';
+
+  function applyLiveRoomContext(room) {
+    if (!room || typeof room !== 'object') return state;
+    var prevState = state;
+    var prevLive = state.liveRoom || {};
+    var normalizedAgenda = Array.isArray(room.agenda)
+      ? room.agenda.map(function (item, idx) {
+          return {
+            id: String((item && item.id) || ('ag-' + idx)),
+            time: String((item && item.time) || '').trim(),
+            title: String((item && item.title) || '').trim(),
+            speaker: String((item && item.speaker) || '').trim(),
+            durationMin: Number(item && item.durationMin) || 0,
+            status: String((item && item.status) || 'pending').trim().toLowerCase()
+          };
+        })
+      : (prevLive.agenda || []);
+
+    var phaseVal = String(room.phase || prevLive.phase || 'ready').trim().toLowerCase();
+    if (['ready', 'rehearsal', 'live', 'ended'].indexOf(phaseVal) === -1) {
+      phaseVal = 'ready';
+    }
+
+    var rawRole = room.role !== undefined ? String(room.role || '').trim().toLowerCase() : (prevLive.role || state.role);
+    var staffRole = room.staffRole !== undefined ? String(room.staffRole || '').trim().toLowerCase() : (prevLive.staffRole || '');
+    var mappedRole = mapLiveRole(rawRole, staffRole);
+
+    var liveRoom = {
+      id: String(room.id || prevLive.id || '').trim(),
+      code: String(room.code || prevLive.code || '').trim().toUpperCase(),
+      title: String(room.title || prevLive.title || '').trim(),
+      speaker: String(room.speaker || prevLive.speaker || '').trim(),
+      phase: phaseVal,
+      role: rawRole || mappedRole,
+      staffRole: staffRole,
+      userName: String(room.userName || prevLive.userName || '').trim(),
+      agenda: normalizedAgenda
+    };
+
+    var tempState = Object.assign({}, state, { liveRoom: liveRoom, role: mappedRole });
+    var roleBadge = getRoleBadgeLabel(tempState);
+    var resolvedName = liveRoom.userName || (mappedRole === 'speaker' && liveRoom.speaker ? liveRoom.speaker : roleBadge);
+    var resolvedOrg = liveRoom.title || (liveRoom.code ? ('Phòng ' + liveRoom.code) : state.user.org);
+    var resolvedTicket = liveRoom.code ? ('ZNL-' + liveRoom.code) : state.user.ticketCode;
+
+    var baseEv = App.DATA.EVENTS[state.eventId] || App.DATA.EVENTS.b2b_pro;
+    var nextRecapData = buildLiveRecap(liveRoom, baseEv);
+
+    var currentQuote = (state.community && state.community.viralQuote) || '';
+    var nextQuote = currentQuote;
+    if (liveRoom.title && (!currentQuote || currentQuote === lastAutoViralQuote)) {
+      nextQuote = 'Tham dự "' + liveRoom.title + '" cùng Zonlas.';
+      lastAutoViralQuote = nextQuote;
+    }
+
+    var nextTier = (state.tier === 'maximum') ? 'maximum' : 'pro';
+
+    state = Object.assign({}, state, {
+      liveRoom: liveRoom,
+      role: mappedRole,
+      tier: nextTier,
+      demoBarHidden: mappedRole !== 'host' ? true : state.demoBarHidden,
+      user: Object.assign({}, state.user, {
+        name: resolvedName,
+        roleTitle: roleBadge,
+        org: resolvedOrg,
+        ticketCode: resolvedTicket
+      }),
+      registration: Object.assign({}, state.registration, {
+        fullName: resolvedName,
+        roleTitle: roleBadge,
+        org: resolvedOrg,
+        ticketCode: resolvedTicket
+      }),
+      stage: Object.assign({}, state.stage, {
+        sessionEnded: liveRoom.phase === 'ended'
+      }),
+      content: Object.assign({}, state.content, {
+        recapData: nextRecapData
+      }),
+      community: Object.assign({}, state.community, {
+        viralQuote: nextQuote
+      })
+    });
+
+    persistSession();
+    notify('liveRoomContext', prevState);
+    return state;
   }
 
   function getTierConfig() {
@@ -380,6 +638,9 @@
     hasFeature: hasFeature,
     getTierConfig: getTierConfig,
     getCurrentEvent: getCurrentEvent,
+    getRoleBadgeLabel: getRoleBadgeLabel,
+    getLivePhaseMeta: getLivePhaseMeta,
+    applyLiveRoomContext: applyLiveRoomContext,
     recordLeadAction: recordLeadAction,
     logAudit: logAudit,
     restoreSession: restoreSession,
@@ -433,14 +694,20 @@
     root.setAttribute('hidden', '');
     root.innerHTML = '';
     if (typeof activeModalCleanup === 'function') {
-      activeModalCleanup();
+      var cleanup = activeModalCleanup;
       activeModalCleanup = null;
+      cleanup();
     }
   }
 
   function openModal(opts) {
     var root = document.getElementById('modal-root');
     if (!root) return;
+    if (typeof activeModalCleanup === 'function') {
+      var prevCleanup = activeModalCleanup;
+      activeModalCleanup = null;
+      prevCleanup();
+    }
     var options = opts || {};
     var sizeClass = options.size === 'sm' ? 'modal-sm' : (options.size === 'lg' ? 'modal-lg' : '');
     var isLight = options.theme === 'light' || (!options.theme && state.view !== 'venue');
@@ -467,7 +734,10 @@
       if (e.target === root) closeModal();
     }
     function onKeyDown(e) {
-      if (e.key === 'Escape') closeModal();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal();
+      }
     }
     root.addEventListener('click', onBackdropClick);
     document.addEventListener('keydown', onKeyDown);
@@ -475,6 +745,9 @@
     activeModalCleanup = function () {
       root.removeEventListener('click', onBackdropClick);
       document.removeEventListener('keydown', onKeyDown);
+      if (typeof options.onClose === 'function') {
+        options.onClose();
+      }
     };
 
     if (typeof options.onMount === 'function') {
@@ -500,7 +773,7 @@
         '<div style="display:grid;gap:12px;">' +
           '<p style="line-height:1.55;">' + escapeHtml(message) + '</p>' +
           '<div id="two-step-warning" style="padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);font-size:12px;">' +
-            '<strong>Cơ chế an toàn 2 bước:</strong> Nhấn "Tiếp tục (1/2)" để mở khóa nút xác nhận cuối cùng.' +
+            '<strong>Xác nhận 2 bước:</strong> Nhấn "Tiếp tục (1/2)" để mở nút xác nhận.' +
           '</div>' +
         '</div>',
       footerHtml:
@@ -516,7 +789,7 @@
           btn2.removeAttribute('hidden');
           warn.style.background = 'rgba(239,68,68,0.16)';
           warn.style.borderColor = 'rgba(239,68,68,0.45)';
-          warn.innerHTML = '<strong>Bước cuối (2/2):</strong> Nhấn nút đỏ bên dưới để thực thi ngay.';
+          warn.innerHTML = '<strong>Bước cuối (2/2):</strong> Nhấn nút đỏ bên dưới để thực hiện.';
           btn2.focus();
         });
         btn2.addEventListener('click', function () {

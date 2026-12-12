@@ -1,0 +1,1611 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#EEF2F7">
+  <title>Đăng ký &amp; Tham dự · ZONLAS.</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <script>
+    (() => {
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem('zonlas-theme'); } catch { }
+      const prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (prefersDark ? 'dark' : 'light');
+      document.documentElement.dataset.theme = theme;
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.content = theme === 'dark' ? '#070A12' : '#EEF2F7';
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+  <link rel="stylesheet" href="./liquid-glass.css">
+  <script defer src="./liquid-glass.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #F4F5F7;
+      --bg-soft: #ECEEF2;
+      --ink: #0F172A;
+      --muted: #525B6B;
+      --paper: #F4F5F7;
+      --red: #B6112E;
+      --red-dark: #9B102D;
+      --red-text: #B6112E;
+      --line: rgba(15, 23, 42, 0.08);
+      --line-strong: rgba(15, 23, 42, 0.14);
+      --surface: #FFFFFF;
+      --elevated: #F8F9FB;
+      --recessed: rgba(15, 23, 42, 0.048);
+      --input-border: rgba(15, 23, 42, 0.14);
+      --input-bg: #FFFFFF;
+      --glass-bar: rgba(255, 255, 255, 0.78);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+      --glass-shadow-lg: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px rgba(15, 23, 42, 0.07), 0 28px 64px rgba(15, 23, 42, 0.06);
+      --glass-shadow-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 16px 40px rgba(15, 23, 42, 0.10), 0 32px 72px rgba(15, 23, 42, 0.08);
+      --glass-cta-bg: linear-gradient(180deg, #C81535 0%, #A40F2A 100%);
+      --glass-cta-hover: linear-gradient(180deg, #D5183B 0%, #B0122E 100%);
+      --glass-cta-specular: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      --ease-out: var(--ease-liquid, cubic-bezier(0.22, 1, 0.36, 1));
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #09090B;
+      --bg-soft: #111114;
+      --ink: #FAFAFA;
+      --muted: #A1A1AA;
+      --paper: #09090B;
+      --red: #E11D48;
+      --red-dark: #FDA4AF;
+      --red-text: #FDA4AF;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.15);
+      --surface: #111114;
+      --elevated: #18181C;
+      --recessed: #0C0C0E;
+      --input-border: rgba(255, 255, 255, 0.12);
+      --input-bg: #0D0D10;
+      --glass-bar: rgba(17, 17, 20, 0.78);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+      --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.36), 0 12px 32px rgba(0, 0, 0, 0.42);
+      --glass-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.40), 0 20px 56px rgba(0, 0, 0, 0.56);
+      --glass-shadow-hover: 0 4px 8px rgba(0, 0, 0, 0.46), 0 28px 68px rgba(0, 0, 0, 0.64);
+      --glass-cta-bg: linear-gradient(180deg, #E11D48 0%, #BE123C 100%);
+      --glass-cta-hover: linear-gradient(180deg, #F43F5E 0%, #C81535 100%);
+      --glass-cta-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2.5px solid #B6112E; outline-offset: 2px; }
+    :root[data-theme="dark"] :focus-visible { outline-color: #FB7185; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: clip;
+      background: transparent;
+      color: var(--ink);
+      font-family: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 14px;
+      z-index: 20;
+      width: min(1160px, calc(100% - 32px));
+      margin: 14px auto 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 56px;
+      padding: 8px 20px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background-color: var(--glass-bar);
+      backdrop-filter: blur(14px) saturate(165%);
+      -webkit-backdrop-filter: blur(14px) saturate(165%);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      min-width: 0;
+      transition: box-shadow var(--dur-mid, 260ms) var(--ease-out), border-color var(--dur-fast, 160ms) ease;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--ink);
+      font: 800 18px/1 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+      letter-spacing: -.04em;
+      white-space: nowrap;
+      flex: none;
+    }
+    .brand span span { color: var(--red-text); }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .theme-toggle-btn {
+      width: 34px;
+      min-height: 34px;
+      padding: 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: var(--surface);
+      color: var(--muted);
+      box-shadow: var(--glass-specular);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex: none;
+      transition: border-color .16s var(--ease-out), color .16s var(--ease-out), background-color .16s var(--ease-out);
+    }
+    .theme-toggle-btn:hover { border-color: var(--red); color: var(--red-dark); }
+    .join-auth-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .auth-user-pill {
+      display: inline-block;
+      vertical-align: middle;
+      max-width: 140px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: var(--glass-specular);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: border-color .16s var(--ease-out);
+    }
+    .auth-user-pill:hover { border-color: var(--line-strong); }
+    .auth-mini-btn {
+      min-height: 34px;
+      padding: 5px 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: var(--surface);
+      box-shadow: var(--glass-specular);
+      color: var(--ink);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color .16s var(--ease-out), color .16s var(--ease-out), background-color .16s var(--ease-out);
+    }
+    .auth-mini-btn:hover { border-color: var(--red); color: var(--red-dark); }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 650;
+      white-space: nowrap;
+      transition: color .16s var(--ease-out);
+    }
+    .back-link:hover { color: var(--red-dark); }
+    .back-label-short { display: none; }
+
+    main {
+      display: grid;
+      place-items: start center;
+      padding: clamp(18px, 2.8vw, 32px) 16px 44px;
+      min-width: 0;
+    }
+    .join-card {
+      width: min(560px, 100%);
+      min-width: 0;
+      background-color: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      padding: clamp(18px, 2.6vw, 26px);
+      box-shadow: var(--glass-specular), var(--glass-shadow-lg);
+      display: grid;
+      gap: 16px;
+      transition: box-shadow var(--dur-mid, 260ms) var(--ease-out), border-color var(--dur-fast, 160ms) ease;
+    }
+    .join-card:hover {
+      box-shadow: var(--glass-specular), var(--glass-shadow-hover);
+    }
+
+    /* Room header */
+    .room-preview {
+      display: grid;
+      gap: 10px;
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background-color: var(--elevated);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      min-width: 0;
+      transition: transform var(--dur-mid, 260ms) var(--spring-snappy, cubic-bezier(0.22, 1.18, 0.36, 1)), box-shadow var(--dur-mid, 260ms) var(--ease-out), border-color var(--dur-fast, 160ms) ease;
+    }
+    .room-preview:hover {
+      transform: translate3d(0, -1px, 0);
+      border-color: var(--line-strong);
+      box-shadow: var(--glass-specular), var(--glass-shadow-hover);
+    }
+    .code-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .code-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .code-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(182, 17, 46, 0.08);
+      border: 1px solid rgba(182, 17, 46, 0.18);
+      color: var(--red-dark);
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
+    .private-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(182, 17, 46, 0.07);
+      border: 1px solid rgba(182, 17, 46, 0.18);
+      color: var(--red-dark);
+      font-size: 11.5px;
+      font-weight: 750;
+    }
+    .private-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--red);
+      flex: none;
+    }
+    .phase-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: var(--glass-specular);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .phase-pill.is-rehearsal {
+      background: rgba(245, 158, 11, 0.11);
+      border-color: rgba(217, 119, 6, 0.26);
+      color: #92400E;
+    }
+    .phase-pill.live {
+      background: rgba(182, 17, 46, 0.09);
+      border-color: rgba(182, 17, 46, 0.22);
+      color: var(--red);
+    }
+    .phase-pill.live::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--red);
+      animation: pulse-dot 1.5s infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: .4; transform: scale(.8); }
+    }
+    .policy-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .policy-badge.is-approval {
+      background: rgba(245, 158, 11, 0.10);
+      border-color: rgba(217, 119, 6, 0.26);
+      color: #92400E;
+    }
+    .policy-badge.is-invite {
+      background: rgba(182, 17, 46, 0.08);
+      border-color: rgba(182, 17, 46, 0.20);
+      color: #8D1026;
+    }
+    h1 {
+      margin: 2px 0 0;
+      font-size: clamp(23px, 3.8vw, 30px);
+      font-weight: 800;
+      line-height: 1.16;
+      letter-spacing: -.035em;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    .meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.52;
+      font-variant-numeric: tabular-nums;
+    }
+    .meta strong { color: var(--ink); font-weight: 700; }
+
+    /* Shared Digital Card Preview (injected by join.js) */
+    #shared-card-preview {
+      background-color: var(--elevated) !important;
+      border: 1px solid var(--line) !important;
+      border-radius: 18px !important;
+      box-shadow: var(--glass-specular), var(--glass-shadow) !important;
+      min-width: 0;
+      transition: transform var(--dur-mid, 260ms) var(--spring-snappy, cubic-bezier(0.22, 1.18, 0.36, 1)), box-shadow var(--dur-mid, 260ms) var(--ease-out), border-color var(--dur-fast, 160ms) ease;
+    }
+    #shared-card-preview:hover {
+      transform: translate3d(0, -2px, 0);
+      border-color: var(--line-strong) !important;
+      box-shadow: var(--glass-specular), var(--glass-shadow-hover) !important;
+    }
+
+    /* Pre-event schedule & countdown */
+    .schedule-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      margin-top: 2px;
+      padding: 10px 13px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: var(--glass-specular);
+      font-size: 13px;
+    }
+    .schedule-time {
+      color: var(--ink);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .schedule-countdown {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(182, 17, 46, 0.08);
+      border: 1px solid rgba(182, 17, 46, 0.20);
+      color: var(--red-dark);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .schedule-countdown.is-ready {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(217, 119, 6, 0.28);
+      color: #92400E;
+      font-family: inherit;
+    }
+
+    /* Event Agenda Preview */
+    .agenda-preview {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--elevated);
+      box-shadow: var(--glass-specular);
+      overflow: hidden;
+    }
+    .agenda-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 15px;
+      font-size: 13.5px;
+      font-weight: 750;
+      letter-spacing: -.01em;
+      color: var(--ink);
+      cursor: pointer;
+      list-style: none;
+    }
+    .agenda-summary::-webkit-details-marker { display: none; }
+    .agenda-summary-meta {
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .agenda-list {
+      list-style: none;
+      margin: 0;
+      padding: 12px 15px 14px;
+      display: grid;
+      gap: 9px;
+      border-top: 1px solid var(--line);
+    }
+    .agenda-item {
+      display: grid;
+      grid-template-columns: 54px 1fr auto;
+      gap: 10px;
+      align-items: start;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: var(--glass-specular);
+      font-size: 13px;
+    }
+    .agenda-item.is-active {
+      border-color: rgba(182, 17, 46, 0.28);
+      background: rgba(182, 17, 46, 0.05);
+    }
+    .agenda-item.is-done {
+      opacity: .72;
+    }
+    .agenda-item-time {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--red-dark);
+      padding-top: 1px;
+    }
+    .agenda-item-body {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+    .agenda-item-title {
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+    .agenda-item-sub {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .agenda-status-dot {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .agenda-item.is-active .agenda-status-dot {
+      background: var(--red);
+      border-color: transparent;
+      color: #fff;
+    }
+    .agenda-item.is-done .agenda-status-dot {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.28);
+      color: #166534;
+    }
+
+    /* Staff 1-click bypass banner */
+    .staff-bypass-banner {
+      display: grid;
+      gap: 12px;
+      padding: 18px;
+      border-radius: 20px;
+      background-color: var(--elevated);
+      color: var(--ink);
+      border: 1px solid rgba(200, 21, 53, 0.28);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      min-width: 0;
+      transition: transform var(--dur-mid, 260ms) var(--spring-snappy, cubic-bezier(0.22, 1.18, 0.36, 1)), box-shadow var(--dur-mid, 260ms) var(--ease-out), border-color var(--dur-fast, 160ms) ease;
+    }
+    .staff-bypass-banner:hover {
+      transform: translate3d(0, -1px, 0);
+      box-shadow: var(--glass-specular), var(--glass-shadow-hover);
+    }
+    .staff-bypass-banner.is-cohost {
+      border-color: rgba(99, 102, 241, 0.30);
+    }
+    .staff-bypass-banner.is-speaker {
+      border-color: rgba(20, 184, 166, 0.30);
+    }
+    .staff-bypass-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .staff-role-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(182, 17, 46, 0.08);
+      border: 1px solid rgba(182, 17, 46, 0.20);
+      color: #990D26;
+      font-size: 11.5px;
+      font-weight: 750;
+      letter-spacing: .03em;
+    }
+    .staff-role-chip.is-verified {
+      background: var(--surface);
+      border-color: var(--line);
+      color: var(--muted);
+    }
+    .staff-bypass-banner.is-cohost .staff-role-chip:not(.is-verified) {
+      background: rgba(67, 56, 202, 0.09);
+      border-color: rgba(67, 56, 202, 0.24);
+      color: #3730A3;
+    }
+    .staff-bypass-banner.is-speaker .staff-role-chip:not(.is-verified) {
+      background: rgba(15, 118, 110, 0.09);
+      border-color: rgba(15, 118, 110, 0.24);
+      color: #115E59;
+    }
+    .staff-bypass-banner p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.48;
+      color: var(--muted);
+    }
+    .staff-bypass-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .staff-invite-strip {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      gap: 13px;
+      align-items: center;
+      padding: 11px 13px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: var(--glass-specular);
+    }
+    .staff-invite-qr {
+      width: 76px;
+      height: 76px;
+      padding: 6px;
+      border-radius: 11px;
+      background: #FFFFFF;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      display: grid;
+      place-items: center;
+    }
+    .staff-invite-qr img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+    }
+    .staff-invite-meta {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
+    .staff-invite-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .staff-invite-url {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 11.5px;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .staff-invite-meta .btn-outline {
+      justify-self: start;
+      min-height: 36px;
+      padding: 5px 11px;
+      font-size: 12.5px;
+      background: var(--surface);
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+
+    /* Policy notice / Pending / Invite-only states */
+    .policy-callout {
+      position: relative;
+      padding: 10px 13px 10px 26px;
+      border-radius: 12px;
+      background: rgba(245, 158, 11, 0.09);
+      border: 1px solid rgba(217, 119, 6, 0.26);
+      box-shadow: var(--glass-specular);
+      color: #92400E;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.48;
+    }
+    .policy-callout::before {
+      content: "";
+      position: absolute;
+      left: 12px;
+      top: 16px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #D97706;
+    }
+    .status-state-card {
+      display: grid;
+      gap: 14px;
+      padding: 22px 20px;
+      border-radius: 20px;
+      border: 1px solid rgba(217, 119, 6, 0.26);
+      background-color: #FFFBF0;
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      text-align: center;
+      min-width: 0;
+      transition: transform var(--dur-mid, 260ms) var(--spring-snappy, cubic-bezier(0.22, 1.18, 0.36, 1)), box-shadow var(--dur-mid, 260ms) var(--ease-out), border-color var(--dur-fast, 160ms) ease;
+    }
+    .status-state-card:hover {
+      transform: translate3d(0, -1px, 0);
+      box-shadow: var(--glass-specular), var(--glass-shadow-hover);
+    }
+    .status-state-card.is-invite-only {
+      border-color: rgba(182, 17, 46, 0.22);
+      background-color: #FFF7F8;
+    }
+    .status-state-card.is-rejected {
+      border-color: rgba(220, 38, 38, 0.26);
+      background-color: #FEF5F5;
+    }
+    .status-state-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      margin: 0 auto;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(217, 119, 6, 0.26);
+      color: #92400E;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .status-state-pill::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #D97706;
+      flex: none;
+    }
+    .status-state-card.is-invite-only .status-state-pill,
+    .status-state-card.is-rejected .status-state-pill {
+      background: rgba(182, 17, 46, 0.10);
+      border-color: rgba(182, 17, 46, 0.22);
+      color: #991B1B;
+    }
+    .status-state-card.is-invite-only .status-state-pill::before,
+    .status-state-card.is-rejected .status-state-pill::before {
+      background: var(--red);
+    }
+    .status-state-card h2 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.26;
+      letter-spacing: -.025em;
+    }
+    .status-state-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .status-code-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      padding: 6px 15px;
+      border-radius: 10px;
+      background: #0F172A;
+      color: #FFFFFF;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: .05em;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(15, 23, 42, 0.14);
+    }
+
+    /* Step 1 Account Gate Card */
+    .auth-gate-card {
+      display: grid;
+      gap: 14px;
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background-color: var(--elevated);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      min-width: 0;
+      transition: transform var(--dur-mid, 260ms) var(--spring-snappy, cubic-bezier(0.22, 1.18, 0.36, 1)), box-shadow var(--dur-mid, 260ms) var(--ease-out), border-color var(--dur-fast, 160ms) ease;
+    }
+    .auth-gate-card:hover {
+      transform: translate3d(0, -1px, 0);
+      border-color: var(--line-strong);
+      box-shadow: var(--glass-specular), var(--glass-shadow-hover);
+    }
+    .auth-gate-head {
+      display: grid;
+      gap: 4px;
+    }
+    .auth-gate-step {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      color: var(--red-dark);
+      font-variant-numeric: tabular-nums;
+    }
+    .auth-gate-head h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -.025em;
+    }
+    .auth-gate-head p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .auth-tabs {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      background: var(--recessed);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+    .auth-tab {
+      position: relative;
+      z-index: 1;
+      min-height: 38px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 6px 10px;
+      transition: background-color .18s var(--ease-out), color .18s var(--ease-out), box-shadow .18s var(--ease-out), border-color .18s var(--ease-out);
+    }
+    .auth-tab:hover:not(.is-active) {
+      color: var(--ink);
+    }
+    .auth-tab.is-active {
+      background: #FFFFFF;
+      color: var(--ink);
+      border-color: rgba(15, 23, 42, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Form header & dynamic fields */
+    form { display: grid; gap: 11px; min-width: 0; }
+    .reg-header {
+      display: grid;
+      gap: 4px;
+      padding: 13px 15px;
+      border-radius: 14px;
+      background: var(--elevated);
+      border: 1px solid var(--line);
+      box-shadow: var(--glass-specular);
+    }
+    .reg-header h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: -.025em;
+    }
+    .reg-header p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .reg-required-note {
+      font-size: 12px;
+      color: var(--red-dark);
+      font-weight: 650;
+    }
+
+    .reg-fields { display: grid; gap: 9px; min-width: 0; }
+    .prefill-details {
+      border: 1px solid var(--line);
+      border-left: 3px solid #059669;
+      border-radius: 13px;
+      background: var(--elevated);
+      box-shadow: var(--glass-specular);
+      overflow: hidden;
+    }
+    .prefill-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 13px;
+      font-size: 13px;
+      color: var(--ink);
+      cursor: pointer;
+      list-style: none;
+    }
+    .prefill-summary::-webkit-details-marker { display: none; }
+    .prefill-summary strong { color: var(--ink); }
+    .prefill-edit-link {
+      flex: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--red-dark);
+      text-decoration: underline;
+    }
+    .prefill-body {
+      display: grid;
+      gap: 8px;
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--line);
+    }
+    .field-card {
+      display: grid;
+      gap: 6px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      min-width: 0;
+    }
+    .field-card:focus-within { border-color: transparent; }
+    .field-label, .choice-legend {
+      display: block;
+      margin: 0;
+      padding: 0;
+      font-size: 13px;
+      font-weight: 750;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+    .req { color: var(--red-text); margin-left: 3px; font-weight: 800; }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="tel"],
+    input[type="password"],
+    textarea,
+    select {
+      width: 100%;
+      max-width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid var(--input-border);
+      border-radius: 10px;
+      font: inherit;
+      font-size: 14px;
+      color: var(--ink);
+      background: var(--input-bg);
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+      transition: border-color .16s var(--ease-out), box-shadow .16s var(--ease-out), background-color .16s var(--ease-out);
+    }
+    textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px rgba(200, 21, 53, 0.16);
+    }
+
+    fieldset.choice-group {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+    .choice-list {
+      display: grid;
+      gap: 7px;
+      margin-top: 3px;
+    }
+    .choice-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--elevated);
+      font-size: 13.5px;
+      font-weight: 550;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: border-color .16s var(--ease-out), background-color .16s var(--ease-out);
+    }
+    .choice-item:hover { border-color: var(--line-strong); }
+    .choice-item input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      accent-color: var(--red);
+    }
+
+    /* Opt-in & Payment boxes */
+    .optin-box {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--elevated);
+      box-shadow: var(--glass-specular);
+      font-size: 13px;
+      line-height: 1.45;
+      cursor: pointer;
+    }
+    .optin-box input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      accent-color: var(--red);
+    }
+
+    .payment-box {
+      display: grid;
+      gap: 11px;
+      padding: 14px 15px;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--red);
+      border-radius: 14px;
+      background: var(--elevated);
+      box-shadow: var(--glass-specular);
+    }
+    .payment-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .payment-step-badge {
+      display: inline-flex;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(182, 17, 46, 0.08);
+      border: 1px solid rgba(182, 17, 46, 0.20);
+      color: var(--red-dark);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    .payment-price {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--red-dark);
+      font-variant-numeric: tabular-nums;
+    }
+    .payment-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 9px;
+      align-items: center;
+    }
+    .payment-qr-frame {
+      width: 132px;
+      height: 132px;
+      padding: 8px;
+      border-radius: 13px;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      background: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      display: grid;
+      place-items: center;
+    }
+    .payment-qr-frame img { width: 100%; height: 100%; display: block; object-fit: contain; }
+    .payment-info { display: grid; gap: 4px; min-width: 0; }
+    .payment-bank {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    .payment-note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.42;
+    }
+    .payment-confirm {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: border-color .16s var(--ease-out), background-color .16s var(--ease-out);
+    }
+    .payment-confirm.is-paid {
+      border-color: #15803d;
+      background: rgba(16, 185, 129, 0.10);
+      color: #166534;
+    }
+    .payment-confirm input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: #15803d;
+    }
+
+    /* Buttons */
+    .btn {
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      font: inherit;
+      font-size: 14.5px;
+      font-weight: 750;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform .16s var(--ease-out), background .16s var(--ease-out), border-color .16s var(--ease-out), box-shadow .16s var(--ease-out), color .16s var(--ease-out);
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled { opacity: .55; cursor: default; transform: none; }
+    .btn-primary {
+      background: var(--glass-cta-bg);
+      color: #FFFFFF;
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: var(--glass-cta-specular), 0 8px 20px rgba(182, 17, 46, 0.22), 0 1px 2px rgba(15, 23, 42, 0.10);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--glass-cta-hover);
+      box-shadow: var(--glass-cta-specular), 0 12px 26px rgba(182, 17, 46, 0.28), 0 2px 4px rgba(15, 23, 42, 0.12);
+    }
+    .btn-outline {
+      background: var(--surface);
+      border-color: var(--line-strong);
+      box-shadow: var(--glass-specular);
+      color: var(--ink);
+    }
+    .btn-outline:hover:not(:disabled) { border-color: var(--red); color: var(--red-dark); }
+    .btn-sm {
+      min-height: 38px;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+
+    .error {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.08);
+      border: 1px solid rgba(220, 38, 38, 0.24);
+      color: #991B1B;
+      font-size: 13px;
+      font-weight: 650;
+      line-height: 1.45;
+    }
+
+    /* E-Ticket Card (Apple Event Pass Craft — GPU hover sheen from liquid-glass.css) */
+    .ticket-card {
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      gap: 14px;
+      padding: 22px 20px;
+      border: 1px solid rgba(182, 17, 46, 0.16);
+      border-radius: 22px;
+      background-color: #FFFFFF;
+      background-image: linear-gradient(160deg, rgba(182, 17, 46, 0.038) 0%, #FFFFFF 46%, #F8F9FB 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        0 2px 4px rgba(15, 23, 42, 0.04),
+        0 14px 36px rgba(15, 23, 42, 0.09),
+        0 2px 8px rgba(182, 17, 46, 0.05);
+      text-align: center;
+      min-width: 0;
+    }
+    .ticket-card:hover {
+      border-color: rgba(182, 17, 46, 0.28);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 4px 10px rgba(15, 23, 42, 0.06),
+        0 24px 52px rgba(15, 23, 42, 0.13),
+        0 4px 14px rgba(182, 17, 46, 0.09);
+    }
+    .ticket-status {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin: 0 auto;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.24);
+      color: #166534;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .ticket-qr-wrap {
+      width: 176px;
+      height: 176px;
+      margin: 0 auto;
+      padding: 10px;
+      border-radius: 16px;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      background: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05), 0 12px 28px rgba(15, 23, 42, 0.08);
+    }
+    .ticket-qr-wrap img { width: 100%; height: 100%; display: block; object-fit: contain; }
+    .ticket-code-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      padding: 6px 16px;
+      border-radius: 10px;
+      background: var(--glass-cta-bg);
+      color: #FFFFFF;
+      box-shadow: var(--glass-cta-specular), 0 6px 16px rgba(182, 17, 46, 0.20);
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: .06em;
+    }
+    .ticket-divider {
+      border-top: 1.5px dashed var(--line-strong);
+      margin: 2px 0;
+    }
+    .ticket-details {
+      display: grid;
+      gap: 8px;
+      text-align: left;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .ticket-details div {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .ticket-details div > span {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .ticket-details strong {
+      color: var(--ink);
+      text-align: right;
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    .ticket-actions { display: grid; gap: 8px; }
+
+    /* Dark Mode component overrides (Obsidian #09090B / #111114 / #18181C) */
+    :root[data-theme="dark"] .code-pill,
+    :root[data-theme="dark"] .private-badge,
+    :root[data-theme="dark"] .schedule-countdown,
+    :root[data-theme="dark"] .payment-step-badge {
+      background: rgba(225, 29, 72, 0.14);
+      border-color: rgba(244, 63, 94, 0.30);
+      color: #FDA4AF;
+    }
+    :root[data-theme="dark"] .private-badge::before { background: #FB7185; }
+    :root[data-theme="dark"] .policy-badge { background: var(--surface); border-color: var(--line); color: #D4D4D8; }
+    :root[data-theme="dark"] .policy-badge.is-approval,
+    :root[data-theme="dark"] .phase-pill.is-rehearsal,
+    :root[data-theme="dark"] .schedule-countdown.is-ready {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.34);
+      color: #FDE68A;
+    }
+    :root[data-theme="dark"] .policy-badge.is-invite,
+    :root[data-theme="dark"] .phase-pill.live {
+      background: rgba(225, 29, 72, 0.16);
+      border-color: rgba(244, 63, 94, 0.36);
+      color: #FDA4AF;
+    }
+    :root[data-theme="dark"] .phase-pill { background: var(--surface); border-color: var(--line); color: var(--muted); }
+    :root[data-theme="dark"] .agenda-item.is-active { background: rgba(225, 29, 72, 0.12); border-color: rgba(244, 63, 94, 0.34); }
+    :root[data-theme="dark"] .agenda-item.is-done .agenda-status-dot { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.32); color: #6EE7B7; }
+    :root[data-theme="dark"] .staff-bypass-banner { border-color: rgba(200, 21, 53, 0.30); }
+    :root[data-theme="dark"] .staff-bypass-banner.is-cohost { border-color: rgba(99, 102, 241, 0.32); }
+    :root[data-theme="dark"] .staff-bypass-banner.is-speaker { border-color: rgba(20, 184, 166, 0.32); }
+    :root[data-theme="dark"] .staff-role-chip:not(.is-verified) { background: rgba(225, 29, 72, 0.14); border-color: rgba(244, 63, 94, 0.32); color: #FDA4AF; }
+    :root[data-theme="dark"] .staff-bypass-banner.is-cohost .staff-role-chip:not(.is-verified) { background: rgba(99, 102, 241, 0.16); border-color: rgba(99, 102, 241, 0.36); color: #C7D2FE; }
+    :root[data-theme="dark"] .staff-bypass-banner.is-speaker .staff-role-chip:not(.is-verified) { background: rgba(20, 184, 166, 0.16); border-color: rgba(20, 184, 166, 0.34); color: #99F6E4; }
+    :root[data-theme="dark"] .staff-invite-qr { border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42); }
+    :root[data-theme="dark"] .policy-callout { background: rgba(245, 158, 11, 0.11); border-color: rgba(245, 158, 11, 0.32); color: #FDE68A; }
+    :root[data-theme="dark"] .policy-callout::before { background: #FBBF24; }
+    :root[data-theme="dark"] .status-state-card { background-color: #1A1713; border-color: rgba(245, 158, 11, 0.32); }
+    :root[data-theme="dark"] .status-state-card.is-invite-only { background-color: #1B1316; border-color: rgba(244, 63, 94, 0.34); }
+    :root[data-theme="dark"] .status-state-card.is-rejected { background-color: #1D1315; border-color: rgba(248, 113, 113, 0.36); }
+    :root[data-theme="dark"] .status-state-pill { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.32); color: #FDE68A; }
+    :root[data-theme="dark"] .status-state-pill::before { background: #FBBF24; }
+    :root[data-theme="dark"] .status-state-card.is-invite-only .status-state-pill,
+    :root[data-theme="dark"] .status-state-card.is-rejected .status-state-pill { background: rgba(248, 113, 113, 0.16); border-color: rgba(248, 113, 113, 0.34); color: #FECACA; }
+    :root[data-theme="dark"] .status-state-card.is-invite-only .status-state-pill::before,
+    :root[data-theme="dark"] .status-state-card.is-rejected .status-state-pill::before { background: #FB7185; }
+    :root[data-theme="dark"] .status-code-chip { background: #09090B; border: 1px solid var(--line-strong); color: #FAFAFA; }
+    :root[data-theme="dark"] .auth-tabs { box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.40); }
+    :root[data-theme="dark"] .auth-tab.is-active {
+      background: rgba(255, 255, 255, 0.11);
+      color: #FFFFFF;
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+    :root[data-theme="dark"] .prefill-details { border-left-color: #34D399; }
+    :root[data-theme="dark"] input[type="text"],
+    :root[data-theme="dark"] input[type="email"],
+    :root[data-theme="dark"] input[type="tel"],
+    :root[data-theme="dark"] input[type="password"],
+    :root[data-theme="dark"] textarea,
+    :root[data-theme="dark"] select { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32); }
+    :root[data-theme="dark"] input:focus,
+    :root[data-theme="dark"] textarea:focus,
+    :root[data-theme="dark"] select:focus { box-shadow: 0 0 0 3.5px rgba(225, 29, 72, 0.26), inset 0 1px 2px rgba(0, 0, 0, 0.32); }
+    :root[data-theme="dark"] .payment-confirm.is-paid { background: rgba(16, 185, 129, 0.14); border-color: #34D399; color: #6EE7B7; }
+    :root[data-theme="dark"] .btn-primary { box-shadow: var(--glass-cta-specular), 0 8px 22px rgba(225, 29, 72, 0.26), 0 1px 2px rgba(0, 0, 0, 0.36); }
+    :root[data-theme="dark"] .btn-primary:hover:not(:disabled) { box-shadow: var(--glass-cta-specular), 0 12px 28px rgba(225, 29, 72, 0.34), 0 2px 4px rgba(0, 0, 0, 0.40); }
+    :root[data-theme="dark"] .auth-gate-step,
+    :root[data-theme="dark"] .reg-required-note,
+    :root[data-theme="dark"] .field-card .req,
+    :root[data-theme="dark"] span.req { color: var(--red-text); }
+    :root[data-theme="dark"] .error { background: rgba(127, 29, 29, 0.28); border-color: rgba(248, 113, 113, 0.38); color: #FECACA; }
+    :root[data-theme="dark"] .ticket-card {
+      background-color: #141418;
+      background-image: linear-gradient(160deg, rgba(225, 29, 72, 0.10) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(255, 255, 255, 0.01) 100%);
+      border-color: rgba(255, 255, 255, 0.11);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 2px 6px rgba(0, 0, 0, 0.42),
+        0 22px 52px rgba(0, 0, 0, 0.56),
+        0 2px 10px rgba(225, 29, 72, 0.12);
+    }
+    :root[data-theme="dark"] .ticket-card:hover {
+      border-color: rgba(255, 255, 255, 0.18);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 4px 10px rgba(0, 0, 0, 0.48),
+        0 28px 64px rgba(0, 0, 0, 0.64),
+        0 4px 16px rgba(225, 29, 72, 0.18);
+    }
+    :root[data-theme="dark"] .ticket-status { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.32); color: #6EE7B7; }
+    :root[data-theme="dark"] .ticket-qr-wrap { border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48); }
+
+    @media (max-width: 760px) {
+      .topbar {
+        width: calc(100% - 24px);
+        margin: 10px 12px 0;
+        top: 10px;
+        border-radius: 18px;
+      }
+      .theme-toggle-btn { width: 44px; min-height: 44px; }
+      .brand { min-height: 44px; padding-block: 4px; }
+      .auth-mini-btn, .auth-tab, .btn, .btn-sm, .staff-invite-meta .btn-outline,
+      .choice-item, .agenda-summary, .prefill-summary, .optin-box, .payment-confirm,
+      input[type="text"], input[type="email"], input[type="tel"], input[type="password"], select {
+        min-height: 44px;
+      }
+      .back-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding-inline: 4px;
+      }
+    }
+    @media (max-width: 520px) {
+      main { padding: 12px 12px 28px; }
+      .topbar { padding: 6px 12px; flex-wrap: nowrap; min-height: 54px; }
+      .brand { font-size: 16px; gap: 6px; }
+      .brand img { width: 26px; height: 26px; }
+      .topbar-right { margin-left: auto; gap: 6px; }
+      .auth-user-pill { max-width: 78px; padding: 5px 8px; font-size: 11px; }
+      .auth-mini-btn { padding: 6px 9px; font-size: 11.5px; }
+      .back-link { font-size: 12px; }
+      .join-card { padding: 15px; border-radius: 22px; gap: 14px; }
+      .room-preview, .status-state-card, .staff-bypass-banner, .auth-gate-card { border-radius: 18px; }
+      .ticket-card { border-radius: 20px; }
+      .payment-grid { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .agenda-item { grid-template-columns: 48px 1fr; }
+      .agenda-status-dot { grid-column: 2; justify-self: start; }
+      .staff-invite-strip { grid-template-columns: 64px 1fr; gap: 10px; }
+      .staff-invite-qr { width: 64px; height: 64px; }
+    }
+    @media (max-width: 480px) {
+      .topbar { padding: 6px 10px; gap: 6px; }
+      .topbar-right { gap: 5px; }
+      .auth-user-pill { max-width: 68px; }
+      .back-label-full { display: none; }
+      .back-label-short { display: inline; }
+    }
+    @media (max-width: 400px) {
+      main { padding: 10px 10px 24px; }
+      .topbar { width: calc(100% - 20px); margin: 10px 10px 0; }
+      .join-card { padding: 13px; border-radius: 20px; }
+      .room-preview, .auth-gate-card, .ticket-card, .status-state-card, .staff-bypass-banner { padding: 14px; border-radius: 16px; }
+      .auth-tab { font-size: 12.5px; padding: 6px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+  <script type="module" src="./join.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <img src="./assets/mark.svg" alt="" width="30" height="30">
+      <span>ZONLAS<span>.</span></span>
+    </a>
+    <div class="topbar-right">
+      <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Chuyển sang giao diện tối" title="Chuyển sang giao diện tối"></button>
+      <div id="join-auth-bar" class="join-auth-bar">
+        <button type="button" class="auth-mini-btn" id="btn-top-login">Đăng nhập</button>
+      </div>
+      <a class="back-link" href="/" aria-label="Về trang chủ"><span class="back-label-full">← Trang chủ</span><span class="back-label-short" aria-hidden="true">← Chủ</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="join-card" aria-labelledby="join-title">
+      <div id="room-preview" class="room-preview" hidden>
+        <div class="code-row">
+          <div class="code-badges">
+            <span class="private-badge" id="preview-private" hidden>Riêng tư</span>
+            <span class="code-pill" id="preview-code">ZNL-0000</span>
+            <span class="policy-badge" id="preview-policy" hidden>Mở đăng ký</span>
+          </div>
+          <span class="phase-pill" id="preview-phase">Chưa bắt đầu (Đang mở phòng chờ)</span>
+        </div>
+        <h1 id="join-title">Đang tải sự kiện…</h1>
+        <p class="meta" id="preview-meta"></p>
+        <div id="schedule-banner" class="schedule-banner" hidden>
+          <span class="schedule-time" id="schedule-time-text"></span>
+          <span class="schedule-countdown" id="schedule-countdown" hidden></span>
+        </div>
+      </div>
+
+      <details id="agenda-preview" class="agenda-preview" hidden>
+        <summary class="agenda-summary">
+          <span>Lịch trình chương trình</span>
+          <span class="agenda-summary-meta" id="agenda-count"></span>
+        </summary>
+        <ol id="agenda-list" class="agenda-list"></ol>
+      </details>
+
+      <section id="staff-bypass-banner" class="staff-bypass-banner" hidden>
+        <div class="staff-bypass-top">
+          <span class="staff-role-chip" id="staff-role-chip">Chủ sự kiện</span>
+          <span class="staff-role-chip is-verified">Đã xác nhận vai trò</span>
+        </div>
+        <p id="staff-bypass-text"></p>
+        <div id="staff-invite-strip" class="staff-invite-strip" hidden>
+          <div class="staff-invite-qr">
+            <img id="staff-invite-qr-img" src="" alt="Mã QR mời khách tham dự">
+          </div>
+          <div class="staff-invite-meta">
+            <span class="staff-invite-label">Link &amp; mã QR mời khách tham dự</span>
+            <span class="staff-invite-url" id="staff-invite-url"></span>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-staff-copy-invite">Sao chép link mời</button>
+          </div>
+        </div>
+        <div class="staff-bypass-actions">
+          <a class="btn btn-primary" id="btn-staff-enter" href="/studio">Mở bàn điều phối →</a>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-staff-preview-form">Xem mẫu đăng ký</button>
+        </div>
+      </section>
+
+      <section id="auth-gate-card" class="auth-gate-card" hidden>
+        <div class="auth-gate-head">
+          <span class="auth-gate-step" id="auth-gate-step">BƯỚC 1 / 2 · ĐĂNG NHẬP</span>
+          <h2>Đăng nhập hoặc tạo tài khoản</h2>
+          <p>Vé QR sẽ được lưu trực tiếp vào tài khoản của bạn.</p>
+        </div>
+        <div class="auth-tabs" role="tablist" aria-label="Hình thức đăng nhập">
+          <button type="button" role="tab" id="gate-tab-register" class="auth-tab is-active" aria-selected="true" tabindex="0">Tạo tài khoản mới</button>
+          <button type="button" role="tab" id="gate-tab-login" class="auth-tab" aria-selected="false" tabindex="-1">Đã có tài khoản</button>
+        </div>
+        <form id="auth-gate-form" novalidate>
+          <div class="field-card" id="gate-name-wrap">
+            <label class="field-label" for="gate-name">Họ và tên <span class="req" aria-hidden="true">*</span></label>
+            <input id="gate-name" name="name" type="text" maxlength="80" placeholder="VD: Nguyễn Minh Quân" autocomplete="name">
+          </div>
+          <div class="field-card">
+            <label class="field-label" for="gate-email">Tài khoản / Email <span class="req" aria-hidden="true">*</span></label>
+            <input id="gate-email" name="email" type="text" maxlength="120" placeholder="Email hoặc tên tài khoản" autocomplete="username" required>
+          </div>
+          <div class="field-card">
+            <label class="field-label" for="gate-password">Mật khẩu <span class="req" aria-hidden="true">*</span></label>
+            <input id="gate-password" name="password" type="password" minlength="1" maxlength="128" placeholder="Nhập mật khẩu" autocomplete="new-password" required>
+          </div>
+          <p class="error" id="auth-gate-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary" id="btn-auth-gate-submit">Tạo tài khoản &amp; Tiếp tục →</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-auth-gate" hidden>← Quay lại nhập mã phòng</button>
+        </form>
+      </section>
+
+      <section id="invite-only-card" class="status-state-card is-invite-only" aria-live="polite" hidden>
+        <span class="status-state-pill">Sự kiện chỉ dành cho khách mời</span>
+        <h2>Bạn chưa có trong danh sách mời</h2>
+        <p id="invite-only-desc">Sự kiện này chỉ mở cho khách được Ban tổ chức thêm trước.</p>
+        <div class="ticket-actions">
+          <button type="button" class="btn btn-primary" id="btn-recheck-invite">Kiểm tra lại</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-switch-account-invite">Đổi tài khoản khác</button>
+        </div>
+      </section>
+
+      <section id="pending-card" class="status-state-card" aria-live="polite" hidden>
+        <span class="status-state-pill" id="pending-status-pill">Chờ duyệt</span>
+        <h2 id="pending-headline">Đã nhận đăng ký · Đang chờ BTC duyệt</h2>
+        <div class="status-code-chip" id="pending-ticket-code">ZNL-TK-0000</div>
+        <p id="pending-desc">Ban tổ chức đang xem xét yêu cầu của bạn. Bấm kiểm tra lại khi được duyệt.</p>
+        <div class="ticket-details">
+          <div><span>Người đăng ký</span><strong id="pending-attendee">—</strong></div>
+          <div><span>Sự kiện</span><strong id="pending-event">—</strong></div>
+          <div><span>Mã phòng</span><strong id="pending-room-code">—</strong></div>
+        </div>
+        <div class="ticket-actions">
+          <button type="button" class="btn btn-primary" id="btn-refresh-approval">Kiểm tra trạng thái</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-edit-pending">Sửa thông tin đăng ký</button>
+        </div>
+      </section>
+
+      <form id="code-lookup-form" hidden>
+        <h1 style="margin-bottom:2px;">Nhập mã phòng sự kiện</h1>
+        <p class="meta">Nhập mã 4 số hoặc ZNL-XXXX để đăng ký tham dự hoặc vào đúng vai trò của bạn.</p>
+        <div class="field-card">
+          <label class="field-label" for="lookup-code">Mã phòng <span class="req" aria-hidden="true">*</span></label>
+          <input id="lookup-code" name="code" type="text" maxlength="16" placeholder="ZNL-4821" autocomplete="off" required>
+        </div>
+        <button type="submit" class="btn btn-primary">Tìm phòng sự kiện →</button>
+      </form>
+
+      <form id="reg-form" novalidate hidden>
+        <div class="reg-header">
+          <span class="auth-gate-step" id="reg-step-badge" hidden>BƯỚC 2 / 2 · HOÀN TẤT ĐĂNG KÝ</span>
+          <h2 id="reg-headline">Đăng ký tham dự sự kiện</h2>
+          <p id="reg-description"></p>
+          <span class="reg-required-note">* Thông tin bắt buộc</span>
+        </div>
+
+        <div id="reg-policy-notice" class="policy-callout" hidden>
+          Sự kiện áp dụng chế độ <strong>Duyệt trước</strong>. Bạn sẽ vào phòng ngay khi Ban tổ chức phê duyệt.
+        </div>
+
+        <div id="reg-fields" class="reg-fields"></div>
+
+        <label class="optin-box" id="reg-optin-wrap" hidden>
+          <input type="checkbox" id="reg-optin" name="optIn">
+          <span>Đồng ý lưu thông tin đăng ký (theo Nghị định 13/2023 bảo vệ dữ liệu cá nhân) để nhận vé QR và tài liệu sự kiện <span class="req" aria-hidden="true">*</span></span>
+        </label>
+
+        <div class="payment-box" id="reg-payment-box" hidden>
+          <div class="payment-head">
+            <span class="payment-step-badge">PHÍ THAM DỰ · XÁC NHẬN THỦ CÔNG</span>
+            <span class="payment-price" id="pay-price">199.000 VNĐ</span>
+          </div>
+          <div class="payment-grid">
+            <div class="payment-qr-frame" hidden>
+              <img id="pay-qr-img" src="" alt="">
+            </div>
+            <div class="payment-info">
+              <div class="payment-bank" id="pay-bank">MB Bank · 8868 2026 999 · ZONLAS</div>
+              <div class="payment-note">Chuyển khoản trực tiếp theo thông tin từ Ban tổ chức. Hệ thống không tự trừ tiền — BTC sẽ đối soát thủ công.</div>
+            </div>
+          </div>
+          <label class="payment-confirm" id="pay-confirm-label">
+            <input type="checkbox" id="reg-paid" name="paid">
+            <span>Tôi đã chuyển khoản / xem thông tin thanh toán theo hướng dẫn <span class="req" aria-hidden="true">*</span></span>
+          </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="btn-reg-submit">Hoàn tất &amp; Nhận vé QR →</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-reg-edit" hidden>← Quay lại vé QR</button>
+      </form>
+
+      <form id="join-enter-form" hidden>
+        <span class="auth-gate-step" id="enter-step-badge" hidden>BƯỚC 2 / 2 · XÁC NHẬN THAM DỰ</span>
+        <div id="enter-policy-notice" class="policy-callout" hidden>
+          Sự kiện áp dụng chế độ <strong>Duyệt trước</strong>. Yêu cầu của bạn sẽ chờ Ban tổ chức phê duyệt.
+        </div>
+        <details class="prefill-details" id="enter-name-details">
+          <summary class="prefill-summary" id="enter-name-summary">
+            <span>✓ Tham dự với tài khoản: <strong id="enter-name-preview">—</strong></span>
+            <span class="prefill-edit-link">Sửa tên</span>
+          </summary>
+          <div class="prefill-body">
+            <div class="field-card">
+              <label class="field-label" for="visitor-name">Tên hiển thị</label>
+              <input id="visitor-name" name="name" type="text" maxlength="40" placeholder="VD: Nguyễn Minh Quân" autocomplete="name">
+            </div>
+          </div>
+        </details>
+        <button type="submit" class="btn btn-primary" id="btn-enter-room">Xác nhận &amp; Nhận vé QR →</button>
+      </form>
+
+      <section id="ticket-card" class="ticket-card" aria-live="polite" hidden>
+        <span class="ticket-status" id="ticket-status-pill">✓ Đăng ký thành công · Vé QR hợp lệ</span>
+        <div class="ticket-qr-wrap">
+          <img id="ticket-qr-img" src="" alt="Mã QR vé tham dự sự kiện">
+        </div>
+        <div class="ticket-code-badge" id="ticket-code-badge">ZNL-TK-0000</div>
+        <div class="ticket-divider" aria-hidden="true"></div>
+        <div class="ticket-details">
+          <div><span>Người tham dự</span><strong id="ticket-attendee">—</strong></div>
+          <div><span>Sự kiện</span><strong id="ticket-event">—</strong></div>
+          <div><span>Mã phòng</span><strong id="ticket-room-code">—</strong></div>
+          <div id="ticket-checkin-row" hidden><span>Check-in</span><strong id="ticket-checkin-status">—</strong></div>
+          <div id="ticket-payment-row" hidden><span>Thanh toán</span><strong id="ticket-payment-status">—</strong></div>
+        </div>
+        <div class="ticket-actions">
+          <a class="btn btn-primary" id="btn-enter-with-ticket" href="/studio">Vào phòng sự kiện →</a>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-register-another">Cập nhật thông tin</button>
+        </div>
+      </section>
+
+      <p class="error" id="join-err" role="alert" hidden></p>
+    </section>
+  </main>
+</body>
+</html>

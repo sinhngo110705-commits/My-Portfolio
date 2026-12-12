@@ -1,7 +1,5 @@
 # Zonlas Live tại Teemous Digital
 
-Bản thử Zonlas Live nằm tại [teemousdigital.id.vn/zonlastesting](https://teemousdigital.id.vn/zonlastesting/). Giao diện và luồng điều phối lấy từ [bản Zonlas Live `7636dda`](https://github.com/sinhngo110705-commits/zonlastesting/commit/7636ddac2a6ce45d7fcb2537fad7afcca59bbe0b).
+[Zonlas Live](https://teemousdigital.id.vn/zonlastesting/) dùng cùng Worker, binding SQLite `ZONLAS` và tên đối tượng `testing` của bản trước. Cấu hình này giữ tài khoản, phiên đăng nhập, mã phòng và slide hiện có.
 
-Worker của My-Portfolio xử lý các yêu cầu dưới `/zonlastesting`. Durable Object lưu tài khoản, phòng và slide, đồng thời xử lý luồng cập nhật trực tiếp. Bản chạy trên domain dùng tài khoản tự đăng ký với mật khẩu từ tám ký tự. PDF được chuyển thành ảnh trong trình duyệt Studio trước khi gửi lên máy chủ.
-
-Từ thư mục gốc của repo, chạy `npm run build` rồi `npx wrangler dev` để thử trên máy. Cloudflare Workers Builds triển khai nhánh `main` lên Worker của My-Portfolio. Lệnh build sao chép giao diện và bản PDF.js đã khóa phiên bản vào thư mục tĩnh của portfolio.
+Mã giao diện và backend đồng bộ từ nhánh [Zonlas Testing](https://github.com/sinhngo110705-commits/zonlastesting/tree/codex/zonlas-anti-cloudflare). Lệnh `npm run build` ở gốc repo tạo tài sản cho đường dẫn `/zonlastesting` rồi sao chép vào thư mục tài sản của portfolio. Chạy `npx wrangler dev` để thử toàn bộ Worker với dữ liệu cục bộ.

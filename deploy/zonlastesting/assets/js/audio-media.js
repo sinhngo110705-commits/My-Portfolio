@@ -63,7 +63,7 @@
   }
 
   function isSpeakingActive() {
-    return Boolean(simulatedSpeaking || (realMicActive && smoothedVoice > 0.18) || realMicActive);
+    return Boolean(simulatedSpeaking || (realMicActive && smoothedVoice > 0.18));
   }
 
   function applyDuckingRamp() {
@@ -101,6 +101,11 @@
 
       osc.connect(noteGain);
       noteGain.connect(bgmGain);
+
+      osc.onended = function () {
+        try { osc.disconnect(); } catch (e) {}
+        try { noteGain.disconnect(); } catch (e) {}
+      };
 
       osc.start(startAt);
       osc.stop(startAt + duration + 0.04);
@@ -170,6 +175,13 @@
       src.connect(filter);
       filter.connect(burstGain);
       burstGain.connect(bgmGain);
+
+      src.onended = function () {
+        try { src.disconnect(); } catch (e) {}
+        try { filter.disconnect(); } catch (e) {}
+        try { burstGain.disconnect(); } catch (e) {}
+      };
+
       src.start();
     } catch (e) {
       // Ignore buffer error
@@ -363,19 +375,22 @@
   }
 
   function getSnapshot() {
-    var shouldDuck = Boolean(autoDucking && isSpeakingActive());
-    // Smooth ducking factor over ~150ms (65ms ticks)
-    var targetDuck = shouldDuck ? DUCK_RATIO : 1.0;
-    simulatedDuckFactor += (targetDuck - simulatedDuckFactor) * 0.65;
-
     var rawVoice = 0;
     if (simulatedSpeaking) {
       var t = Date.now() * 0.008;
       rawVoice = 0.56 + Math.abs(Math.sin(t) * 0.25) + Math.abs(Math.cos(t * 1.7) * 0.14);
     } else if (realMicActive) {
-      rawVoice = Math.max(0.28, readAnalyserPeak(micAnalyser));
+      rawVoice = readAnalyserPeak(micAnalyser);
     }
     smoothedVoice += (rawVoice - smoothedVoice) * 0.45;
+
+    var shouldDuck = Boolean(autoDucking && isSpeakingActive());
+    if (shouldDuck !== lastDuckState) {
+      applyDuckingRamp();
+    }
+    // Smooth ducking factor over ~150ms (65ms ticks)
+    var targetDuck = shouldDuck ? DUCK_RATIO : 1.0;
+    simulatedDuckFactor += (targetDuck - simulatedDuckFactor) * 0.65;
 
     var rawBgm = 0;
     if (activeTrack && !stageMuted) {
@@ -436,6 +451,32 @@
     };
   }
 
+  function cleanupMedia() {
+    clearTimers();
+    if (meterTimer) {
+      clearInterval(meterTimer);
+      meterTimer = null;
+    }
+    meterListeners = [];
+    if (micSource) {
+      try { micSource.disconnect(); } catch (e) {}
+      micSource = null;
+    }
+    micAnalyser = null;
+    if (micStream) {
+      micStream.getTracks().forEach(function (t) { t.stop(); });
+      micStream = null;
+    }
+    if (camStream) {
+      camStream.getTracks().forEach(function (t) { t.stop(); });
+      camStream = null;
+    }
+    realMicActive = false;
+    realCamActive = false;
+  }
+
+  window.addEventListener('pagehide', cleanupMedia);
+
   App.AudioMedia = {
     playBgm: playBgm,
     stopBgm: stopBgm,
@@ -446,6 +487,7 @@
     getVideoStream: getVideoStream,
     setStageMuted: setStageMuted,
     subscribeMeters: subscribeMeters,
-    getSnapshot: getSnapshot
+    getSnapshot: getSnapshot,
+    cleanupMedia: cleanupMedia
   };
 })(window.ZonlasApp = window.ZonlasApp || {});

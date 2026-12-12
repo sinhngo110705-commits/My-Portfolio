@@ -4,13 +4,16 @@
   var speedTimerId = null;
   var boothChatDrafts = {};
   var communityPostDraft = '';
-  var communityTopicDraft = 'Kinh nghiệm vận hành';
   var communityTab = 'feed'; // 'feed' | 'card'
   var partnerTab = 'booths'; // 'booths' | 'leads'
   var contentTab = 'recap';  // 'recap' | 'transcript' | 'slides'
   var leadPartnerFilter = 'all';
   var boothVideoPlayingId = null;
   var boothChatOpenId = null;
+
+  function isLiveOrEmbedded(st) {
+    return Boolean((st && st.liveRoom) || (location.pathname === '/experience' && window.parent !== window));
+  }
 
   function esc(val) {
     return App.Utils.escapeHtml(val);
@@ -114,21 +117,31 @@
 
   function openLobbyAgendaModal(ev) {
     var tFn = App.Utils.t;
-    var rows = (ev.agenda || []).map(function (item) {
-      var isLive = item.status === 'Đang phát';
-      return (
-        '<div class="lobby-agenda-item ' + (isLive ? 'is-live' : '') + '">' +
-          '<div class="lobby-agenda-time tabular-nums">' + esc(item.time) + '</div>' +
-          '<div class="lobby-agenda-info"><strong>' + esc(item.title) + '</strong><span>' + esc(item.zone) + '</span></div>' +
-          '<span class="z-badge ' + (isLive ? 'z-badge-live' : 'lobby-agenda-status') + '">' + esc(item.status) + '</span>' +
-        '</div>'
-      );
-    }).join('');
+    var items = (ev && ev.agenda) || [];
+    var rows = items.length
+      ? items.map(function (item) {
+          var isLive = item.status === 'Đang phát';
+          var isDone = item.status === 'Đã xong';
+          var badgeCls = isLive ? 'z-badge-live' : (isDone ? 'z-badge-emerald' : 'lobby-agenda-status');
+          return (
+            '<div class="lobby-agenda-item ' + (isLive ? 'is-live' : '') + '">' +
+              '<div class="lobby-agenda-time tabular-nums">' + esc(item.time) + '</div>' +
+              '<div class="lobby-agenda-info"><strong>' + esc(item.title) + '</strong><span>' + esc(item.zone) + '</span></div>' +
+              '<span class="z-badge ' + badgeCls + '">' + esc(item.status) + '</span>' +
+            '</div>'
+          );
+        }).join('')
+      : '<p class="z-muted">Chưa có hạng mục lịch trình nào.</p>';
+    var modalTitle = (ev && ev.code)
+      ? (tFn('agendaModalTitle') + ' · ' + ev.code)
+      : tFn('agendaModalTitle');
     App.Utils.openModal({
-      title: tFn('agendaModalTitle'),
+      title: modalTitle,
       size: 'md',
       theme: 'dark',
-      bodyHtml: '<div class="lobby-agenda-list">' + rows + '</div>',
+      bodyHtml:
+        (ev && ev.code ? '<p class="z-muted" style="margin-bottom:10px;font-size:13px;"><strong>' + esc(ev.title) + '</strong></p>' : '') +
+        '<div class="lobby-agenda-list">' + rows + '</div>',
       footerHtml: '<button type="button" class="m-btn m-btn-primary" data-modal-close>' + esc(tFn('close')) + '</button>'
     });
   }
@@ -177,12 +190,19 @@
       );
     }).join('');
 
+    var phaseBadgeHtml = st.liveRoom
+      ? (function () {
+          var pm = App.Store.getLivePhaseMeta(st.liveRoom.phase, isEn);
+          return '<span class="z-badge ' + esc(pm.badgeClass) + '">' + esc(pm.label) + (st.liveRoom.code ? (' · ' + esc(st.liveRoom.code)) : '') + '</span>';
+        })()
+      : '<span class="z-badge z-badge-live">ĐANG PHÁT · ' + esc(totalOnline) + ' trực tuyến</span>';
+
     el.innerHTML =
       '<div class="zone-view zone-lobby">' +
         '<div class="lobby-map-panel lobby-map-full">' +
           '<div class="lobby-overlay-bar">' +
             '<div class="lobby-overlay-left">' +
-              '<span class="z-badge z-badge-live">ON AIR · ' + esc(totalOnline) + ' online</span>' +
+              phaseBadgeHtml +
               '<button type="button" class="m-btn m-btn-sm" id="btn-lobby-agenda">' + esc(tFn('agendaBtn')) + '</button>' +
             '</div>' +
             '<button type="button" class="m-btn m-btn-primary" id="btn-lobby-enter-stage">' + esc(tFn('enterStageCta')) + '</button>' +
@@ -539,7 +559,11 @@
         var secs = currState.networking.speedMatch.secondsLeft;
         if (secs <= 0) { clearSpeedTimer(); return; }
         secs -= 1;
-        currState.networking.speedMatch.secondsLeft = secs;
+        App.Store.setState({
+          networking: Object.assign({}, currState.networking, {
+            speedMatch: Object.assign({}, currState.networking.speedMatch, { secondsLeft: secs })
+          })
+        }, 'speedTimerTick');
         var timerEl = document.getElementById('speed-timer-display');
         if (timerEl) timerEl.textContent = formatMMSS(secs);
       }, 1000);
@@ -609,13 +633,14 @@
 
     var rowsHtml = filtered.map(function (l) {
       var badgeCls = l.status === 'Hot' ? 'lead-badge-hot' : (l.status === 'Warm' ? 'lead-badge-warm' : 'lead-badge-cold');
+      var statusLabel = l.status === 'Hot' ? 'Quan tâm cao' : (l.status === 'Warm' ? 'Tiềm năng' : 'Mới ghé');
       return (
         '<tr>' +
           '<td><strong>' + esc(l.attendeeName) + '</strong><div class="lead-sub-email">' + esc(l.org) + '</div></td>' +
           '<td>' + esc(l.partnerName) + '</td>' +
           '<td><div class="lead-actions-wrap">' + (l.actions || []).map(function (act) { return '<span class="lead-act-chip">' + esc(act) + '</span>'; }).join('') + '</div></td>' +
           '<td class="tabular-nums"><strong>' + esc(l.score) + '</strong></td>' +
-          '<td><span class="z-badge ' + badgeCls + '">' + esc(l.status) + '</span></td>' +
+          '<td><span class="z-badge ' + badgeCls + '">' + esc(statusLabel) + '</span></td>' +
         '</tr>'
       );
     }).join('');
@@ -629,13 +654,13 @@
       '<section class="lead-dashboard-card" id="lead-dashboard-section">' +
         '<div class="lead-dash-head">' +
           '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
-            '<span class="z-badge z-badge-emerald">LIVE LEAD SCORING</span>' +
-            '<span class="z-badge lead-badge-hot tabular-nums">' + hotCount + ' Hot</span>' +
-            '<span class="z-badge lead-badge-warm tabular-nums">' + warmCount + ' Warm</span>' +
+            '<span class="z-badge z-badge-emerald">KHÁCH HÀNG TIỀM NĂNG</span>' +
+            '<span class="z-badge lead-badge-hot tabular-nums">' + hotCount + ' Quan tâm cao</span>' +
+            '<span class="z-badge lead-badge-warm tabular-nums">' + warmCount + ' Tiềm năng</span>' +
           '</div>' +
           '<div class="lead-dash-controls">' +
             '<select id="lead-partner-filter" class="lead-select">' + boothOpts + '</select>' +
-            '<button type="button" class="m-btn m-btn-primary" id="btn-export-leads-csv">Xuất CSV</button>' +
+            '<button type="button" class="m-btn m-btn-primary" id="btn-export-leads-csv">Xuất danh sách (CSV)</button>' +
           '</div>' +
         '</div>' +
         '<div class="lead-table-wrap">' +
@@ -661,10 +686,7 @@
     var selectedId = (st.partner && st.partner.selectedBoothId) || (booths[0] && booths[0].id);
     var activeBooth = booths.find(function (b) { return b.id === selectedId; }) || booths[0];
     var isManagerRole = st.role === 'exhibitor' || st.role === 'host';
-    var activeTab = isManagerRole && partnerTab === 'leads' ? 'leads' : partnerTab;
-    if (isManagerRole && partnerTab === 'booths' && st.role === 'exhibitor') {
-      // Exhibitor can switch freely, default stays clean
-    }
+    var activeTab = isManagerRole ? partnerTab : 'booths';
 
     var boothPillsHtml = booths.map(function (b) {
       var isSel = activeBooth && b.id === activeBooth.id;
@@ -698,19 +720,19 @@
           '<div class="booth-hero-visual">' +
             '<div class="booth-hero-top">' +
               '<span class="booth-tier-pill">' + esc(activeBooth.tierBadge) + '</span>' +
-              '<span class="z-badge z-badge-emerald tabular-nums">' + (myBoothLead ? (myBoothLead.score + 'đ · ' + esc(myBoothLead.status)) : '0đ') + '</span>' +
+              '<span class="z-badge z-badge-emerald tabular-nums">' + (myBoothLead ? (myBoothLead.score + 'đ · ' + esc(myBoothLead.status === 'Hot' ? 'Quan tâm cao' : myBoothLead.status === 'Warm' ? 'Tiềm năng' : 'Mới ghé')) : '0đ') + '</span>' +
             '</div>' +
             '<h2 class="booth-hero-name">' + esc(activeBooth.name) + '</h2>' +
             '<p class="booth-hero-tag">' + esc(activeBooth.tagline) + '</p>' +
             '<div class="booth-hero-actions">' +
               '<button type="button" class="m-btn m-btn-primary" id="btn-booth-play-video">' + (isVideoPlaying ? '▶ Đang phát...' : '▶ Video (+10đ)') + '</button>' +
-              '<button type="button" class="m-btn" id="btn-open-brochure">📄 Brochure (+15đ)</button>' +
-              '<button type="button" class="m-btn ' + (showChat ? 'm-btn-emerald' : '') + '" id="btn-toggle-booth-chat">💬 Chat 1:1 (+20đ)</button>' +
+              '<button type="button" class="m-btn" id="btn-open-brochure">📄 Tài liệu (+15đ)</button>' +
+              '<button type="button" class="m-btn ' + (showChat ? 'm-btn-emerald' : '') + '" id="btn-toggle-booth-chat">💬 Nhắn 1:1 (+20đ)</button>' +
             '</div>' +
           '</div>' +
 
           '<div class="booth-booking-strip">' +
-            '<span class="booth-booking-label">Đặt lịch Demo 1:1 (+35đ) · <strong>' + esc(activeBooth.repName) + '</strong></span>' +
+            '<span class="booth-booking-label">Đặt lịch tư vấn 1:1 (+35đ) · <strong>' + esc(activeBooth.repName) + '</strong></span>' +
             '<div class="booth-slots-inline">' + slotsHtml + '</div>' +
           '</div>' +
 
@@ -736,7 +758,9 @@
           '<h1 style="font-size:16px;margin:0;">Đối tác</h1>' +
           '<div class="zone-subtabs" role="tablist">' +
             '<button type="button" role="tab" aria-selected="' + (activeTab === 'booths') + '" class="zone-subtab ' + (activeTab === 'booths' ? 'is-active' : '') + '" data-partner-tab="booths">Gian hàng</button>' +
-            '<button type="button" role="tab" aria-selected="' + (activeTab === 'leads') + '" class="zone-subtab ' + (activeTab === 'leads' ? 'is-active' : '') + '" data-partner-tab="leads">Lead Scoring</button>' +
+            (isManagerRole
+              ? '<button type="button" role="tab" aria-selected="' + (activeTab === 'leads') + '" class="zone-subtab ' + (activeTab === 'leads' ? 'is-active' : '') + '" data-partner-tab="leads">Khách tiềm năng</button>'
+              : '') +
           '</div>' +
         '</div>' +
         bodyHtml +
@@ -764,13 +788,19 @@
         var list = (latest.partner && latest.partner.leads) ? latest.partner.leads.slice() : [];
         list.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
         if (leadPartnerFilter !== 'all') list = list.filter(function (l) { return l.partnerId === leadPartnerFilter; });
-        function csvCell(v) { return '"' + String(v || '').replace(/"/g, '""') + '"'; }
+        function csvCell(v) {
+          var s = String(v === null || v === undefined ? '' : v);
+          if (/^[=+\-@\t\r]/.test(s)) {
+            s = "'" + s;
+          }
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
         var lines = ['Attendee,Org,Email,Partner,Actions,Score,Status,UpdatedAt'];
         list.forEach(function (l) {
-          lines.push([csvCell(l.attendeeName), csvCell(l.org), csvCell(l.email), csvCell(l.partnerName), csvCell((l.actions || []).join(' | ')), l.score || 0, csvCell(l.status), csvCell(l.updatedAt)].join(','));
+          lines.push([csvCell(l.attendeeName), csvCell(l.org), csvCell(l.email), csvCell(l.partnerName), csvCell((l.actions || []).join(' | ')), Number(l.score) || 0, csvCell(l.status), csvCell(l.updatedAt)].join(','));
         });
         App.Utils.downloadTextFile('zonlas-lead-scoring-' + ev.id + '.csv', lines.join('\n'), 'text/csv;charset=utf-8');
-        App.Utils.showToast('Đã xuất file CSV (' + list.length + ' Lead)', 'success');
+        App.Utils.showToast('Đã xuất danh sách CSV (' + list.length + ' khách)', 'success');
       });
     }
 
@@ -786,15 +816,15 @@
         videoBtn.addEventListener('click', function () {
           boothVideoPlayingId = activeBooth.id;
           var res = App.Store.recordLeadAction(activeBooth.id, 'Xem Video giới thiệu', 10);
-          App.Utils.showToast(res.addedPoints ? ('+' + res.addedPoints + 'đ Lead') : 'Đang phát video', 'success');
+          App.Utils.showToast(res.addedPoints ? ('+' + res.addedPoints + ' điểm tương tác') : 'Đang phát video', 'success');
         });
       }
 
       var brochureBtn = el.querySelector('#btn-open-brochure');
       if (brochureBtn) {
         brochureBtn.addEventListener('click', function () {
-          var res = App.Store.recordLeadAction(activeBooth.id, 'Tải Brochure PDF', 15);
-          if (res.addedPoints) App.Utils.showToast('+' + res.addedPoints + 'đ Lead: Đã xem Brochure', 'success');
+          var res = App.Store.recordLeadAction(activeBooth.id, 'Xem tài liệu PDF', 15);
+          if (res.addedPoints) App.Utils.showToast('+' + res.addedPoints + ' điểm: Đã xem tài liệu', 'success');
           openBrochureModal(activeBooth);
         });
       }
@@ -814,7 +844,7 @@
           var nextBooked = Object.assign({}, latest.partner.bookedSlotsByBooth || {});
           nextBooked[activeBooth.id] = chosenSlot;
           App.Store.setState({ partner: Object.assign({}, latest.partner, { bookedSlotsByBooth: nextBooked }) }, 'bookDemoSlot');
-          var res = App.Store.recordLeadAction(activeBooth.id, 'Đặt lịch Demo 1:1', 35);
+          var res = App.Store.recordLeadAction(activeBooth.id, 'Đặt lịch tư vấn 1:1', 35);
           App.Utils.showToast('Đã đặt lịch ' + chosenSlot + (res.addedPoints ? ' (+35đ!)' : ''), 'success');
         });
       });
@@ -836,8 +866,8 @@
           arr.push({ sender: latest.user.name, time: App.Utils.nowHHMM(), text: text, isSelf: true });
           nextChatsByBooth[activeBooth.id] = arr;
           App.Store.setState({ partner: Object.assign({}, latest.partner, { chatMessagesByBooth: nextChatsByBooth }) }, 'boothChatSend');
-          var res = App.Store.recordLeadAction(activeBooth.id, 'Chat 1:1 đại diện', 20);
-          if (res.addedPoints) App.Utils.showToast('+' + res.addedPoints + 'đ Lead: Đã kết nối 1:1', 'success');
+          var res = App.Store.recordLeadAction(activeBooth.id, 'Nhắn 1:1 đại diện', 20);
+          if (res.addedPoints) App.Utils.showToast('+' + res.addedPoints + ' điểm: Đã kết nối 1:1', 'success');
         });
       }
     }
@@ -855,9 +885,9 @@
           '<polygon points="180,30 310,90 180,150 50,90" fill="rgba(56,189,248,0.16)" stroke="#38BDF8" stroke-width="2"/>' +
           '<polygon points="180,65 310,125 180,185 50,125" fill="rgba(16,185,129,0.18)" stroke="#10B981" stroke-width="2"/>' +
           '<polygon points="180,100 310,160 180,210 50,160" fill="rgba(237,67,81,0.22)" stroke="#ED4351" stroke-width="2"/>' +
-          '<text x="180" y="94" fill="#7DD3FC" font-size="11" font-weight="800" text-anchor="middle">LAYER 1 · VECTOR / 720p</text>' +
-          '<text x="180" y="130" fill="#6EE7B7" font-size="11" font-weight="800" text-anchor="middle">LAYER 2 · SIMULCAST 3G</text>' +
-          '<text x="180" y="166" fill="#FFF5EF" font-size="11" font-weight="800" text-anchor="middle">LAYER 3 · ' + esc(code) + ' CORE</text>' +
+          '<text x="180" y="94" fill="#7DD3FC" font-size="11" font-weight="800" text-anchor="middle">LỚP 1 · SLIDE SẮC NÉT</text>' +
+          '<text x="180" y="130" fill="#6EE7B7" font-size="11" font-weight="800" text-anchor="middle">LỚP 2 · TỐI ƯU 3G/4G</text>' +
+          '<text x="180" y="166" fill="#FFF5EF" font-size="11" font-weight="800" text-anchor="middle">LỚP 3 · LÕI ' + esc(code) + '</text>' +
         '</svg>'
       );
     }
@@ -869,11 +899,11 @@
           '<line x1="180" y1="55" x2="285" y2="110" stroke="#ED4351" stroke-width="2.5"/>' +
           '<line x1="180" y1="165" x2="285" y2="110" stroke="#F59E0B" stroke-width="2.5"/>' +
           '<circle cx="80" cy="110" r="28" fill="#1B253A" stroke="#38BDF8" stroke-width="2.5"/>' +
-          '<text x="80" y="114" fill="#FFF" font-size="11" font-weight="800" text-anchor="middle">CLIENT</text>' +
+          '<text x="80" y="114" fill="#FFF" font-size="10.5" font-weight="800" text-anchor="middle">THIẾT BỊ</text>' +
           '<circle cx="180" cy="55" r="26" fill="#241216" stroke="#ED4351" stroke-width="2.5"/>' +
-          '<text x="180" y="59" fill="#FFF" font-size="10.5" font-weight="800" text-anchor="middle">EDGE SFU</text>' +
+          '<text x="180" y="59" fill="#FFF" font-size="10" font-weight="800" text-anchor="middle">MÁY CHỦ</text>' +
           '<circle cx="180" cy="165" r="26" fill="#132A22" stroke="#10B981" stroke-width="2.5"/>' +
-          '<text x="180" y="169" fill="#6EE7B7" font-size="10.5" font-weight="800" text-anchor="middle">TURN 443</text>' +
+          '<text x="180" y="169" fill="#6EE7B7" font-size="10" font-weight="800" text-anchor="middle">BẢO MẬT</text>' +
           '<circle cx="285" cy="110" r="30" fill="#1B253A" stroke="#F59E0B" stroke-width="2.5"/>' +
           '<text x="285" y="114" fill="#FCD34D" font-size="11" font-weight="800" text-anchor="middle">' + esc(code) + '</text>' +
         '</svg>'
@@ -885,7 +915,7 @@
         '<rect x="34" y="24" width="292" height="164" rx="14" fill="#141C2B" stroke="#ED4351" stroke-width="2"/>' +
         '<rect x="48" y="38" width="264" height="22" rx="6" fill="#1E293B"/>' +
         '<circle cx="62" cy="49" r="4" fill="#EF4444"/><circle cx="76" cy="49" r="4" fill="#F59E0B"/><circle cx="90" cy="49" r="4" fill="#10B981"/>' +
-        '<text x="298" y="53" fill="#6EE7B7" font-size="10" font-weight="800" text-anchor="end">' + esc(code) + ' · ONLINE</text>' +
+        '<text x="298" y="53" fill="#6EE7B7" font-size="10" font-weight="800" text-anchor="end">' + esc(code) + ' · HOẠT ĐỘNG</text>' +
         '<rect x="52" y="74" width="142" height="96" rx="8" fill="#0F172A" stroke="rgba(255,255,255,0.14)"/>' +
         '<rect x="66" y="130" width="20" height="28" rx="3" fill="#38BDF8"/>' +
         '<rect x="96" y="112" width="20" height="46" rx="3" fill="#10B981"/>' +
@@ -894,7 +924,7 @@
         '<rect x="206" y="74" width="102" height="44" rx="8" fill="rgba(16,185,129,0.16)" stroke="#10B981"/>' +
         '<text x="257" y="101" fill="#6EE7B7" font-size="14" font-weight="900" text-anchor="middle">99.95%</text>' +
         '<rect x="206" y="126" width="102" height="44" rx="8" fill="rgba(237,67,81,0.16)" stroke="#ED4351"/>' +
-        '<text x="257" y="153" fill="#FFF5EF" font-size="13" font-weight="900" text-anchor="middle">32ms RTT</text>' +
+        '<text x="257" y="153" fill="#FFF5EF" font-size="12" font-weight="900" text-anchor="middle">ĐỘ TRỄ THẤP</text>' +
       '</svg>'
     );
   }
@@ -908,10 +938,10 @@
         '<div class="exhibit-demo-modal">' +
           '<div class="exhibit-sim-box">' +
             '<div class="exhibit-sim-controls">' +
-              '<button type="button" class="m-btn m-btn-primary" id="exhibit-sim-run">Đo tải 180 Kbps</button>' +
+              '<button type="button" class="m-btn m-btn-primary" id="exhibit-sim-run">Kiểm tra tốc độ</button>' +
               '<span id="exhibit-sim-status" class="z-badge z-badge-amber">Sẵn sàng</span>' +
             '</div>' +
-            '<div id="exhibit-sim-output" class="exhibit-sim-output">Nhấn nút để chạy đo kiểm tức thời.</div>' +
+            '<div id="exhibit-sim-output" class="exhibit-sim-output">Nhấn nút để chạy kiểm tra nhanh.</div>' +
           '</div>' +
         '</div>',
       footerHtml: '<button type="button" class="m-btn m-btn-primary" data-modal-close>Đóng</button>',
@@ -920,10 +950,10 @@
         var statusEl = root.querySelector('#exhibit-sim-status');
         var outEl = root.querySelector('#exhibit-sim-output');
         runBtn.addEventListener('click', function () {
-          statusEl.textContent = 'Đang đo...';
+          statusEl.textContent = 'Đang kiểm tra...';
           setTimeout(function () {
             statusEl.className = 'z-badge z-badge-emerald';
-            statusEl.textContent = '32ms RTT';
+            statusEl.textContent = 'Ổn định';
             outEl.innerHTML = '<strong>Đạt chuẩn:</strong> ' + esc(product.angles.iso45.stat) + ' · ' + esc(product.angles.architecture.stat);
           }, 450);
         });
@@ -976,7 +1006,7 @@
             '</div>' +
             '<div class="exhibit-stage-3d" data-angle="' + esc(activeAngle) + '">' +
               renderExhibitVisualSvg(product, activeAngle) +
-              '<span class="z-badge z-badge-amber exhibit-stat-float">' + esc(angleInfo.stat || 'READY') + '</span>' +
+              '<span class="z-badge z-badge-amber exhibit-stat-float">' + esc(angleInfo.stat || 'Sẵn sàng') + '</span>' +
             '</div>' +
           '</div>' +
 
@@ -985,7 +1015,7 @@
             '<h2>' + esc(product.name) + '</h2>' +
             '<div class="exhibit-spec-pills-grid">' + specsHtml + '</div>' +
             '<div class="exhibit-actions-row">' +
-              '<button type="button" class="m-btn m-btn-primary" id="btn-exhibit-demo">Thử demo</button>' +
+              '<button type="button" class="m-btn m-btn-primary" id="btn-exhibit-demo">Chạy thử</button>' +
               '<button type="button" class="m-btn ' + (isBookmarked ? 'm-btn-emerald' : '') + '" id="btn-exhibit-bookmark">' +
                 (isBookmarked ? '✓ Đã lưu' : 'Lưu') +
               '</button>' +
@@ -1097,7 +1127,7 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FDE68A';
     ctx.font = '600 14px "Segoe UI", Arial, sans-serif';
-    ctx.fillText(truncateCanvasText(ev.subdomain || 'zonlas.live', 350), W - 60, 444);
+    ctx.fillText(truncateCanvasText(ev.code ? ('Mã phòng ' + ev.code) : (ev.subdomain || 'zonlas.live'), 350), W - 60, 444);
     ctx.fillStyle = '#F5C6AA';
     ctx.font = '500 13px "Segoe UI", Arial, sans-serif';
     ctx.fillText(truncateCanvasText(ev.dateLabel || '2026', 350), W - 60, 472);
@@ -1184,9 +1214,12 @@
     var quoteInput = el.querySelector('#viral-quote-input');
     if (quoteInput && canvas) {
       quoteInput.addEventListener('input', function () {
+        var val = this.value;
         var latest = App.Store.getState();
-        latest.community.viralQuote = this.value;
-        renderViralCanvas(canvas, latest, ev);
+        var nextState = App.Store.setState({
+          community: Object.assign({}, latest.community, { viralQuote: val })
+        }, 'viralQuoteInput');
+        renderViralCanvas(canvas, nextState, ev);
       });
     }
 
@@ -1218,7 +1251,8 @@
         communityPostDraft = '';
         var latest = App.Store.getState();
         var nextPosts = (latest.community.posts || []).slice();
-        nextPosts.unshift({ id: 'post-' + Date.now(), author: latest.user.name, org: latest.user.org, time: App.Utils.nowHHMM(), topic: communityTopicDraft, text: text, likes: 1 });
+        var postTopic = (latest.liveRoom && latest.liveRoom.code) ? ('Phòng ' + latest.liveRoom.code) : 'Thảo luận';
+        nextPosts.unshift({ id: 'post-' + Date.now(), author: latest.user.name, org: latest.user.org, time: App.Utils.nowHHMM(), topic: postTopic, text: text, likes: 1 });
         App.Store.setState({ community: Object.assign({}, latest.community, { posts: nextPosts }) }, 'addCommunityPost');
       });
     }
@@ -1263,10 +1297,13 @@
     var ev = App.Store.getCurrentEvent();
     var c = st.content || {};
     var activeTs = c.activeTimestamp || '00:42';
-    var watermarkText = (st.user.email || 'delegate@zonlas.live') + ' · ' + (st.user.ticketCode || 'ZNL-2026');
+    var watermarkIdentity = st.liveRoom ? (st.user.name || st.user.email || 'Người tham dự') : (st.user.email || 'delegate@zonlas.live');
+    var watermarkText = watermarkIdentity + ' · ' + (st.user.ticketCode || 'ZNL-2026');
     var hasRecapTier = App.Store.hasFeature('aiRecap60s');
     var status = c.recapStatus || 'idle';
     var recap = c.recapData || ev.recap;
+    var lockedToLiveRole = isLiveOrEmbedded(st);
+    var canTriggerRecap = !lockedToLiveRole || st.role === 'host' || st.role === 'speaker';
 
     var tabBodyHtml = '';
     if (contentTab === 'transcript') {
@@ -1292,10 +1329,21 @@
       // recap tab
       if (!hasRecapTier && status === 'idle') {
         tabBodyHtml =
-          '<section class="recap-card"><div class="recap-head"><strong>Tóm tắt AI 60s (Gói Pro+)</strong><button type="button" class="m-btn m-btn-primary" id="btn-recap-upgrade-pro">Mở khóa Pro</button></div></section>';
+          '<section class="recap-card"><div class="recap-head"><strong>Biên bản tự động (Gói Pro+)</strong>' +
+            (!lockedToLiveRole ? '<button type="button" class="m-btn m-btn-primary" id="btn-recap-upgrade-pro">Mở khóa Pro</button>' : '<span class="z-badge z-badge-amber">Gói Pro+</span>') +
+          '</div></section>';
       } else if (status === 'idle') {
         tabBodyHtml =
-          '<section class="recap-card"><div class="recap-head"><strong>Tóm tắt AI 60s</strong><button type="button" class="m-btn m-btn-primary" id="btn-trigger-recap-60s">Tạo Tóm tắt AI</button></div></section>';
+          '<section class="recap-card">' +
+            '<div class="recap-head"><strong>' + esc((recap && recap.title) || 'Biên bản sự kiện') + '</strong>' +
+              (canTriggerRecap
+                ? '<button type="button" class="m-btn m-btn-primary" id="btn-trigger-recap-60s">Tạo biên bản</button>'
+                : '<span class="z-badge z-badge-amber">Chờ Điều phối tạo biên bản</span>') +
+            '</div>' +
+            (st.liveRoom && recap && recap.summary
+              ? '<div class="recap-summary-box" style="margin-top:10px;"><p>' + esc(recap.summary) + '</p></div>'
+              : '') +
+          '</section>';
       } else if (status === 'generating') {
         tabBodyHtml =
           '<section class="recap-card"><div class="recap-progress-track"><div class="recap-progress-fill" style="width:' + (c.recapProgress || 55) + '%"></div></div></section>';
@@ -1303,9 +1351,13 @@
         var isPublished = status === 'published' || status === 'approved';
         var isHost = st.role === 'host';
         var bannerHtml = isPublished
-          ? '<div class="recap-hitl-banner is-published"><strong>Đã xuất bản</strong><button type="button" class="m-btn m-btn-emerald" id="btn-download-recap-txt">Tải .TXT</button></div>'
+          ? '<div class="recap-hitl-banner is-published"><strong>Đã công bố</strong><button type="button" class="m-btn m-btn-emerald" id="btn-download-recap-txt">Tải biên bản (.TXT)</button></div>'
           : '<div class="recap-hitl-banner is-draft"><strong>Chờ Ban tổ chức duyệt</strong>' +
-              (isHost ? '<button type="button" class="m-btn m-btn-primary" id="btn-approve-recap">Phê duyệt</button>' : '<button type="button" class="m-btn" id="btn-switch-host-approve">Đổi vai BTC duyệt</button>') +
+              (isHost
+                ? '<button type="button" class="m-btn m-btn-primary" id="btn-approve-recap">Phê duyệt</button>'
+                : (lockedToLiveRole
+                    ? '<span class="z-badge z-badge-amber">Đang chờ Điều phối duyệt</span>'
+                    : '<button type="button" class="m-btn" id="btn-switch-host-approve">Đổi vai BTC duyệt</button>')) +
             '</div>';
 
         var quotesHtml = (recap && recap.speakerHighlights || []).map(function (q) {
@@ -1335,9 +1387,9 @@
         '<div class="zone-top-bar-min">' +
           '<h1 style="font-size:16px;margin:0;">Thư viện</h1>' +
           '<div class="zone-subtabs" role="tablist">' +
-            '<button type="button" role="tab" aria-selected="' + (contentTab === 'recap') + '" class="zone-subtab ' + (contentTab === 'recap' ? 'is-active' : '') + '" data-content-tab="recap">Tóm tắt AI</button>' +
-            '<button type="button" role="tab" aria-selected="' + (contentTab === 'transcript') + '" class="zone-subtab ' + (contentTab === 'transcript' ? 'is-active' : '') + '" data-content-tab="transcript">Transcript</button>' +
-            '<button type="button" role="tab" aria-selected="' + (contentTab === 'slides') + '" class="zone-subtab ' + (contentTab === 'slides' ? 'is-active' : '') + '" data-content-tab="slides">Slides</button>' +
+            '<button type="button" role="tab" aria-selected="' + (contentTab === 'recap') + '" class="zone-subtab ' + (contentTab === 'recap' ? 'is-active' : '') + '" data-content-tab="recap">Biên bản</button>' +
+            '<button type="button" role="tab" aria-selected="' + (contentTab === 'transcript') + '" class="zone-subtab ' + (contentTab === 'transcript' ? 'is-active' : '') + '" data-content-tab="transcript">Bản ghi lời nói</button>' +
+            '<button type="button" role="tab" aria-selected="' + (contentTab === 'slides') + '" class="zone-subtab ' + (contentTab === 'slides' ? 'is-active' : '') + '" data-content-tab="slides">Bộ slide</button>' +
           '</div>' +
         '</div>' +
         tabBodyHtml +
@@ -1370,9 +1422,12 @@
     var listMount = el.querySelector('#content-transcript-list');
     if (searchInput && listMount) {
       searchInput.addEventListener('input', function () {
+        var val = this.value;
         var latest = App.Store.getState();
-        latest.content.searchQuery = this.value;
-        listMount.innerHTML = buildTranscriptHtml(ev.transcript, this.value, latest.content.activeTimestamp);
+        var nextState = App.Store.setState({
+          content: Object.assign({}, latest.content, { searchQuery: val })
+        }, 'contentSearchInput');
+        listMount.innerHTML = buildTranscriptHtml(ev.transcript, val, nextState.content.activeTimestamp);
         bindJumpHandlers();
       });
     }
@@ -1385,7 +1440,7 @@
     if (appBtn) {
       appBtn.addEventListener('click', function () {
         App.Store.setState({ content: Object.assign({}, App.Store.getState().content, { recapStatus: 'published' }) }, 'approveRecap');
-        App.Utils.showToast('Đã xuất bản Tóm tắt AI!', 'success');
+        App.Utils.showToast('Đã công bố biên bản sự kiện!', 'success');
       });
     }
     var swHostBtn = el.querySelector('#btn-switch-host-approve');
@@ -1414,12 +1469,16 @@
     });
   }
 
+  window.addEventListener('pagehide', clearSpeedTimer);
+
   App.Zones = {
     renderLobby: renderLobby,
     renderNetworking: renderNetworking,
     renderPartner: renderPartner,
     renderExhibition: renderExhibition,
     renderCommunity: renderCommunity,
-    renderContent: renderContent
+    renderContent: renderContent,
+    openLobbyAgendaModal: openLobbyAgendaModal,
+    cleanupTimers: clearSpeedTimer
   };
 })(window.ZonlasApp = window.ZonlasApp || {});
