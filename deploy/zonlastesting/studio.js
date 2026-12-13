@@ -1281,8 +1281,18 @@ function syncVideoCall() {
       </div>`;
       wrap = videoPane.querySelector('.rtc-stage-wrap');
       videoEl = wrap.querySelector('video.rtc-video');
+      const syncVideoRatio = () => {
+        if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+          wrap.style.setProperty('--rtc-video-ratio', String(videoEl.videoWidth / videoEl.videoHeight));
+        }
+      };
+      videoEl.addEventListener('loadedmetadata', syncVideoRatio);
+      videoEl.addEventListener('resize', syncVideoRatio);
     }
-    if (videoEl.srcObject !== activeStream) videoEl.srcObject = activeStream;
+    if (videoEl.srcObject !== activeStream) {
+      wrap.style.removeProperty('--rtc-video-ratio');
+      videoEl.srcObject = activeStream;
+    }
     applyRemotePlaybackLevel(videoEl, isLocal);
     const isScreen = isLocal ? localMediaMode === 'screen' : remoteBroadcasterMode === 'screen';
     videoEl.classList.toggle('is-screen', isScreen);
