@@ -1367,6 +1367,50 @@ function activeAgendaSegment() {
   return (state?.agenda || []).find(item => item.status === 'active') || null;
 }
 
+function stageFullscreenLabel(stage) {
+  return stage && (document.fullscreenElement === stage || stage.classList.contains('is-stage-expanded'))
+    ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+}
+
+function syncStageFullscreenButton() {
+  const stage = document.getElementById('stage-card');
+  const toggle = stage?.querySelector('[data-command="fullscreen"]');
+  if (!toggle) return;
+  const label = stageFullscreenLabel(stage);
+  toggle.title = label;
+  toggle.setAttribute('aria-label', label);
+}
+
+function closeExpandedStage() {
+  const stage = document.getElementById('stage-card');
+  if (!stage?.classList.contains('is-stage-expanded')) return false;
+  stage.classList.remove('is-stage-expanded');
+  syncStageFullscreenButton();
+  stage.querySelector('[data-command="fullscreen"]')?.focus({ preventScroll: true });
+  return true;
+}
+
+async function toggleStageFullscreen() {
+  const stage = document.getElementById('stage-card');
+  if (!stage || closeExpandedStage()) return;
+  if (document.fullscreenElement === stage) {
+    try { await document.exitFullscreen(); }
+    catch { announce('Trình duyệt chưa thể thoát toàn màn hình.'); }
+    return;
+  }
+  if (document.fullscreenEnabled && typeof stage.requestFullscreen === 'function') {
+    try {
+      await stage.requestFullscreen();
+      if (document.fullscreenElement === stage) return;
+    } catch { }
+  }
+  if (!stage.isConnected) return;
+  stage.classList.add('is-stage-expanded');
+  syncStageFullscreenButton();
+}
+
+document.addEventListener('fullscreenchange', syncStageFullscreenButton);
+
 function stageHead() {
   const activeSeg = state.phase === 'ended' ? null : activeAgendaSegment();
   const preEvent = isPreEventPhase(state.phase);
@@ -1383,6 +1427,7 @@ function stageHead() {
   const stageLogoHtml = state.branding?.logoUrl
     ? `<img class="stage-org-logo" src="${esc(state.branding.logoUrl)}" alt="${esc(state.organization || 'Logo')}">`
     : '';
+  const fullscreenLabel = stageFullscreenLabel(document.getElementById('stage-card'));
 
   return `<div class="stage-head">
     <span class="stage-head-left">
@@ -1400,7 +1445,7 @@ function stageHead() {
       ].map(([v, l, g, tip]) => `<button type="button" class="switch-btn ${state.layout === v ? 'is-on' : ''}" data-layout="${v}" title="${tip}" aria-pressed="${state.layout === v}">${icon(g, 13)}<span>${l}</span></button>`).join('')}</span>` : ''}
       ${state.startsAt && state.phase === 'live' ? '<span class="elapsed-timer" data-elapsed-clock>00:00</span>' : ''}
       <span class="phase ${esc(phaseClass)}"><i></i>${esc(phaseNames[state.phase] || state.phase)}</span>
-      ${control('Toàn màn hình', 'focus', 'data-command="fullscreen"')}
+      <button type="button" class="icon-btn stage-fullscreen-btn" data-command="fullscreen" title="${fullscreenLabel}" aria-label="${fullscreenLabel}">${icon('focus', 16)}<span aria-hidden="true">Thoát toàn màn hình</span></button>
     </span>
   </div>`;
 }
@@ -4731,17 +4776,7 @@ async function command(name) {
 
   if (name === 'close') return dialog.close();
   if (name === 'upload') return pickFile();
-  if (name === 'fullscreen') {
-    const target = document.querySelector('.stage-card');
-    if (!target) return;
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await target.requestFullscreen();
-    } catch {
-      announce('Trình duyệt chưa thể mở toàn màn hình.');
-    }
-    return;
-  }
+  if (name === 'fullscreen') return toggleStageFullscreen();
   if (name === 'end') {
     openDialog('Kết thúc phát sóng sự kiện?', `<p class="confirm-text">Sân khấu sẽ chuyển sang màn hình tổng kết. Bạn vẫn có thể tạo và công bố biên bản cho khán giả sau đó.</p>
       <div class="dialog-actions">${button('Quay lại', '', 'data-command="close"', 'outline')}${button('Kết thúc buổi', 'stop', 'data-action="end"', 'danger')}</div>`);
@@ -5698,6 +5733,10 @@ document.addEventListener('keydown', event => {
         det.querySelector(':scope > summary')?.focus();
         return;
       }
+    }
+    if (!dialog.open && closeExpandedStage()) {
+      event.preventDefault();
+      return;
     }
     const ws = document.querySelector('.workspace');
     if (ws?.classList.contains('is-nav-open')) {

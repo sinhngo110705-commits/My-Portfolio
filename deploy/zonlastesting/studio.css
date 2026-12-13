@@ -358,7 +358,6 @@ button.wf-step:active { transform: scale(0.98); }
 .stage-canvas.layout-pip .placeholder-actions { display: none; }
 .stage-canvas.layout-slides .stage-video-pane { display: none; }
 .stage-canvas.layout-speaker .stage-slide-pane { display: none; }
-.stage-card:fullscreen .stage-canvas.layout-split .stage-slide-pane { max-height: none; height: 100%; }
 .stage-slide-pane, .stage-video-pane { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .stage-video-pane { background: #0B0B0F; }
 .workspace[data-studio-role="speaker"] .stage-canvas { max-height: min(40vh, 340px); }
@@ -370,8 +369,26 @@ button.wf-step:active { transform: scale(0.98); }
 .workspace[data-studio-role="speaker"] .spotlight { padding: 5px 10px; font-size: 12px; max-height: 68px; }
 .workspace[data-studio-role="speaker"] .spotlight strong { font-size: 12.5px; line-height: 1.3; }
 .workspace[data-studio-role="speaker"] .stage-caption-bar { padding: 4px 10px; font-size: 12px; }
-.stage-card:fullscreen { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: #090911; border: 0; border-radius: 0; }
-.stage-card:fullscreen .stage-canvas { min-height: 0; max-height: none; height: 100%; aspect-ratio: auto; }
+.stage-card:is(:fullscreen, .is-stage-expanded) {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+}
+.stage-card.is-stage-expanded { position: fixed; inset: 0; height: 100%; height: 100dvh; margin: 0; visibility: visible; }
+html:has(.stage-card.is-stage-expanded) { overflow: hidden; }
+body:has(.stage-card.is-stage-expanded) > :is(#app, .skip) { visibility: hidden; }
+/* The view entrance animation otherwise leaves a transformed containing block for the fixed stage. */
+#studio-pane:has(.stage-card.is-stage-expanded) { animation: none; }
+.stage-card:is(:fullscreen, .is-stage-expanded) .stage-canvas { min-height: 0; max-height: none; height: 100%; aspect-ratio: auto; grid-template-rows: minmax(0, 1fr); }
+.stage-card:is(:fullscreen, .is-stage-expanded) :is(.stage-slide-pane, .stage-video-pane) { min-height: 0; }
+.stage-card:is(:fullscreen, .is-stage-expanded) .stage-canvas.layout-split :is(.stage-slide-pane, .stage-video-pane) { aspect-ratio: auto; height: 100%; max-height: none; }
+.stage-card:is(:fullscreen, .is-stage-expanded) :is(.layout-speaker .rtc-video, .layout-pip .rtc-video.is-screen) { object-fit: contain; }
+.stage-fullscreen-btn > span { display: none; }
+.stage-card:is(:fullscreen, .is-stage-expanded) .stage-fullscreen-btn { width: auto; padding-inline: 9px; }
+.stage-card:is(:fullscreen, .is-stage-expanded) .stage-fullscreen-btn > span { display: inline; }
 
 .deck-image { width: 100%; height: 100%; display: block; object-fit: contain; background: #0f111a; }
 .stage-slide-pane > .deck-image, #stage-slide-mount > .deck-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0f111a; }
@@ -1073,6 +1090,10 @@ dialog::backdrop { background: rgba(5, 5, 7, 0.64); }
   .stage-canvas.layout-split .stage-video-pane { aspect-ratio: 16 / 9; height: auto; }
   .stage-canvas.layout-pip .stage-video-pane { width: 120px; right: 8px; top: 8px; }
   .stage-overlay-dock, #stage-spotlight-mount, #stage-caption-mount, #stage-quiz-mount { position: static; left: auto; right: auto; top: auto; bottom: auto; transform: none; max-width: none; width: 100%; grid-column: 1 / -1; pointer-events: auto; margin-top: 4px; padding: 0; }
+  .stage-card:is(:fullscreen, .is-stage-expanded) .stage-canvas { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .stage-card:is(:fullscreen, .is-stage-expanded) .stage-canvas.layout-split { grid-template-rows: minmax(0, 3fr) minmax(0, 2fr) auto auto; }
+  .stage-card:is(:fullscreen, .is-stage-expanded) :is(.stage-quiz-card, .stage-overlay-dock) { max-height: min(24dvh, 150px); overflow-y: auto; }
+  .stage-card:is(:fullscreen, .is-stage-expanded) .stage-overlay-dock:not(:has(#stage-spotlight-mount:not(:empty), #stage-caption-mount:not([hidden]))) { display: none; }
   .stage-caption-bar { border-radius: 0; border-inline: 0; border-bottom: 0; }
   .stage-quiz-opts, .agenda-builder-row { grid-template-columns: 1fr; }
   .agenda-row { grid-template-columns: 1fr; gap: 4px; }
@@ -1095,6 +1116,10 @@ dialog::backdrop { background: rgba(5, 5, 7, 0.64); }
   .reg-table td[data-label="Khách tham dự"]::before { display: block; margin-bottom: 2px; }
   .reg-table td[data-label="Thao tác nhanh"]::before { display: none; }
   .reg-table td[data-label="Thao tác nhanh"] .table-actions { width: 100%; }
+}
+
+@media (max-width: 760px) and (orientation: landscape) {
+  .stage-card:is(:fullscreen, .is-stage-expanded) .stage-canvas.layout-split { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
 }
 @media (max-width: 540px) {
   .connection-wrap { display: none; }
