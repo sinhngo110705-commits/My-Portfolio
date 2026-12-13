@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname } from 'node:path';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
@@ -66,6 +66,8 @@ export function createZonlasApp({
     'viewer-join'
   ]);
   const AUDIENCE_BLOCKED_SIGNALS = new Set(['broadcaster-ready', 'broadcaster-stopped', 'offer']);
+  const STAGE_PUBLISHER_SIGNALS = new Set([...AUDIENCE_BLOCKED_SIGNALS, 'ice', 'leave']);
+  const STAGE_VIEWER_SIGNALS = new Set(['join', 'viewer-join', 'answer', 'ice', 'leave']);
   const SESSION_COOKIE = 'zonlas_session';
   const cookiePath = basePath || '/';
   const cookieSecurity = cloud ? '; Secure' : '';
@@ -167,7 +169,7 @@ export function createZonlasApp({
   }
 
   function defaultAudio() {
-    return { track: null, autoDucking: true, bgmVolume: 70, sfxVolume: 80, muted: false };
+    return { track: null, autoDucking: true, voiceVolume: 100, bgmVolume: 70, sfxVolume: 80, muted: false };
   }
 
   function defaultBranding() {
@@ -685,6 +687,7 @@ export function createZonlasApp({
     } else {
       if (!ALLOWED_AUDIO_TRACKS.has(room.audio.track)) { room.audio.track = null; dirty = true; }
       if (typeof room.audio.autoDucking !== 'boolean') { room.audio.autoDucking = true; dirty = true; }
+      if (!Number.isFinite(room.audio.voiceVolume)) { room.audio.voiceVolume = 100; dirty = true; }
       if (typeof room.audio.bgmVolume !== 'number') { room.audio.bgmVolume = 70; dirty = true; }
       if (typeof room.audio.sfxVolume !== 'number') { room.audio.sfxVolume = 80; dirty = true; }
       if (typeof room.audio.muted !== 'boolean') { room.audio.muted = false; dirty = true; }
@@ -866,6 +869,7 @@ export function createZonlasApp({
       qaModeration: false,
       pollQueue: [],
       raisedHands: [],
+      stageGuest: null,
       partnerBooths: [],
       partnerLeads: [],
       networkingCards: [],
@@ -967,6 +971,7 @@ export function createZonlasApp({
       ...access,
       voter,
       identity: access.user ? 'u_' + access.user.id : voter,
+      sessionToken: access.user ? sessionToken(req) : null,
       key: url.searchParams.get('key'),
       requested: url.searchParams.get('role')
     };
@@ -1062,6 +1067,26 @@ export function createZonlasApp({
     return status === 'approved' && room.regForm?.paidTicket && !registrant.paid ? 'pending' : status;
   }
 
+  function stageSessionProof(token) {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  function approvedStageParticipant(room, participant) {
+    if (room.phase !== 'live' || !participant?.peerId || !participant.sessionProof || !(participant.sessionExpiresAt > Date.now())) return false;
+    if (room.ownerId === participant.accountId || room.staff?.some(member => member.accountId === participant.accountId)) return false;
+    const registrant = (room.registrants || []).find(entry => entry.accountId && entry.accountId === participant.accountId);
+    return Boolean(registrant && admissionStatus(room, registrant) === 'approved');
+  }
+
+  function activeStageGuest(room) {
+    return approvedStageParticipant(room, room.stageGuest) ? room.stageGuest : null;
+  }
+
+  function matchesStageParticipant(ctx, participant) {
+    return Boolean(participant && ctx.role === 'audience' && !ctx.preview && ctx.user?.id === participant.accountId &&
+      ctx.voter === participant.peerId && ctx.sessionToken && stageSessionProof(ctx.sessionToken) === participant.sessionProof);
+  }
+
   function myRegistrationOf(room, user) {
     const reg = findRegistrantForUser(room, user);
     if (!reg) return null;
@@ -1128,7 +1153,7 @@ export function createZonlasApp({
     const sealed = role === 'audience' && SEALED_PHASES.has(room.phase);
     const {
       keys, poll, questions, registrants, quiz, staff, slideNotes, backstageMessages, directorCue,
-      pollQueue, raisedHands, readiness, ownerId, ownerEmail,
+      pollQueue, raisedHands, stageGuest, readiness, ownerId, ownerEmail,
       partnerLeads, networkingConnections, luckyDrawHistory, speedNetworking, boothChats,
       ...shared
     } = room;
@@ -1171,6 +1196,7 @@ export function createZonlasApp({
     const audienceOpen = room.phase === 'live' || (room.phase === 'ended' && room.published);
     const showDeck = isStaffView || audienceOpen;
     const hands = raisedHands || [];
+    const currentStageGuest = activeStageGuest(room);
     const regs = registrants || [];
     const publicAgenda = sealed
       ? (room.agenda || []).map(({ id, time, title, speaker, durationMin }) => ({
@@ -1215,6 +1241,8 @@ export function createZonlasApp({
       transcript: isStaffView || (visible && (room.published || room.phase === 'live')) ? (room.transcript || []) : [],
       notes: isStaffView || (visible && room.published) ? room.notes : '',
       myHandRaised: Boolean(visible && voter && hands.some(h => h.voter === voter)),
+      stageGuest: currentStageGuest ? { id: currentStageGuest.id, name: currentStageGuest.name } : null,
+      canPublishStage: matchesStageParticipant(ctx, currentStageGuest),
       partnerBooths: (room.partnerBooths || []).map(b => ({
         ...b,
         leadCount: (partnerLeads || []).filter(l => l.boothId === b.id).length
@@ -1255,7 +1283,10 @@ export function createZonlasApp({
       out.readiness = readiness || defaultReadiness();
       out.backstageMessages = backstageMessages || [];
       out.directorCue = directorCue || null;
-      out.raisedHands = hands;
+      out.raisedHands = hands.map(({ peerId, sessionProof, sessionExpiresAt, ...hand }) => ({
+        ...hand,
+        canInviteStage: approvedStageParticipant(room, { ...hand, peerId, sessionProof, sessionExpiresAt })
+      }));
       out.registrantStats = {
         total: regs.length,
         approved: regs.filter(r => (r.status || 'approved') === 'approved').length,
@@ -1341,6 +1372,10 @@ export function createZonlasApp({
       }
     }
     for (const [roomId, client] of revoked) closeClient(roomId, client, 'revoked');
+    const proof = stageSessionProof(token);
+    for (const room of rooms.values()) {
+      if (room.stageGuest?.sessionProof === proof) commit({ ...room, stageGuest: null });
+    }
   }
 
   function broadcast(room) {
@@ -1362,21 +1397,26 @@ export function createZonlasApp({
     }
   }
 
-  function broadcastSignal(roomId, payload) {
+  function broadcastSignal(room, payload, guest, guestPublisher) {
     const frame = `event: signal\ndata: ${JSON.stringify(payload)}\n\n`;
-    const sealed = SEALED_PHASES.has(rooms.get(roomId)?.phase);
-    for (const client of [...(streams.get(roomId) || [])]) {
-      if (client.role === 'audience' && (sealed || payload.role === 'audience')) continue;
+    const sealed = SEALED_PHASES.has(room.phase);
+    for (const client of [...(streams.get(room.id) || [])]) {
+      if (client.role === 'audience') {
+        if (sealed) continue;
+        if (payload.role === 'audience' && !guestPublisher &&
+          !(STAGE_VIEWER_SIGNALS.has(payload.kind) && matchesStageParticipant(client, guest))) continue;
+      }
       if (payload.to === 'all') {
         if (client.voter && client.voter === payload.from) continue;
       } else if (client.voter !== payload.to) {
         continue;
       }
-      writeClient(roomId, client, frame);
+      writeClient(room.id, client, frame);
     }
   }
 
   function commit(room) {
+    if (room.stageGuest && !activeStageGuest(room)) room.stageGuest = null;
     room.version++;
     save(room);
     broadcast(room);
@@ -1447,6 +1487,7 @@ export function createZonlasApp({
     next.poll = null;
     next.pollHistory = [];
     next.raisedHands = [];
+    next.stageGuest = null;
     next.transcript = [];
     next.caption = null;
     next.backstageMessages = [];
@@ -1566,12 +1607,19 @@ export function createZonlasApp({
         next.raisedHands = hands.filter(h => h.voter !== voter);
       } else {
         if (hands.length >= 100) throw new RequestError(409, 'Danh sách giơ tay đã đầy.');
+        const canRequestStage = role === 'audience' && !ctx.preview && ctx.voter && ctx.sessionToken;
+        const stageSession = canRequestStage ? storage.getSession(ctx.sessionToken) : null;
         next.raisedHands = [
           ...hands,
           {
             id: random(6),
             accountId: user?.id || null,
             voter,
+            ...(stageSession && stageSession.accountId === user?.id ? {
+              peerId: ctx.voter,
+              sessionProof: stageSessionProof(ctx.sessionToken),
+              sessionExpiresAt: sessionExpiry(stageSession)
+            } : {}),
             name: role === 'speaker' ? room.speaker : role === 'host' ? (user?.name || 'Ban tổ chức') : clean(input.name, 40) || user?.name || 'Người tham dự',
             topic: clean(input.topic, 120),
             at: Date.now()
@@ -2286,7 +2334,7 @@ export function createZonlasApp({
         break;
       case 'end':
         if (room.phase !== 'live') throw new RequestError(409, 'Buổi này chưa diễn ra.');
-        Object.assign(next, { phase: 'ended', endsAt: Date.now(), spotlight: null, caption: null, directorCue: null, raisedHands: [] });
+        Object.assign(next, { phase: 'ended', endsAt: Date.now(), spotlight: null, caption: null, directorCue: null, raisedHands: [], stageGuest: null });
         if (next.audio) next.audio = { ...next.audio, track: null };
         if (next.poll) {
           next.poll.open = false;
@@ -2552,6 +2600,34 @@ export function createZonlasApp({
         if (next.spotlight === qid) next.spotlight = null;
         break;
       }
+      case 'stage-guest-grant': {
+        if (room.phase !== 'live') throw new RequestError(409, 'Chỉ mời phát biểu khi sự kiện đang diễn ra.');
+        if (activeStageGuest(room)) throw new RequestError(409, 'Hãy thu hồi quyền của khách đang phát biểu trước.');
+        const handId = clean(input.handId, 32);
+        const hand = next.raisedHands.find(item => item.id === handId);
+        if (!hand) throw new RequestError(404, 'Không tìm thấy lượt giơ tay.');
+        if (!approvedStageParticipant(room, hand)) throw new RequestError(409, 'Chỉ mời người tham dự đã được duyệt và giơ tay trong phòng.');
+        const client = [...(streams.get(room.id) || [])].find(candidate => matchesStageParticipant(candidate, hand));
+        const session = client && storage.getSession(client.sessionToken);
+        if (!session || session.accountId !== hand.accountId || sessionExpiry(session) <= Date.now()) {
+          throw new RequestError(409, 'Người tham dự cần đang mở phòng bằng tài khoản đã giơ tay.');
+        }
+        next.stageGuest = {
+          id: random(6),
+          name: hand.name,
+          accountId: hand.accountId,
+          peerId: hand.peerId,
+          sessionProof: hand.sessionProof,
+          sessionExpiresAt: sessionExpiry(session)
+        };
+        if (next.layout === 'slides') next.layout = 'split';
+        next.raisedHands = next.raisedHands.filter(item => item.id !== handId);
+        break;
+      }
+      case 'stage-guest-revoke':
+        if (!room.stageGuest) return room;
+        next.stageGuest = null;
+        break;
       case 'hand-lower': {
         const hid = clean(input.handId ?? input.id, 32);
         const before = next.raisedHands || [];
@@ -2726,6 +2802,10 @@ export function createZonlasApp({
           next.audio.track = track;
         }
         if ('autoDucking' in input) next.audio.autoDucking = Boolean(input.autoDucking);
+        if ('voiceVolume' in input) {
+          const v = Number(input.voiceVolume);
+          if (Number.isFinite(v)) next.audio.voiceVolume = Math.max(0, Math.min(100, Math.round(v)));
+        }
         if ('bgmVolume' in input) {
           const v = Number(input.bgmVolume);
           if (Number.isFinite(v)) next.audio.bgmVolume = Math.max(0, Math.min(100, Math.round(v)));
@@ -3944,23 +4024,33 @@ export function createZonlasApp({
           return json(res, registerAttendee(find(roomId), input, user), 201, req);
         }
         const ctx = buildCtx(room, req, url);
-        const { role, voter } = ctx;
+        const { role } = ctx;
         if (operation === 'stream' && req.method === 'GET') return subscribe(req, res, room, ctx);
         if (operation === 'signal' && req.method === 'POST') {
-          if (!voter) throw new RequestError(400, 'Thiếu định danh kết nối.');
+          if (!ctx.voter) throw new RequestError(400, 'Thiếu định danh kết nối.');
           const input = await readJSON(req);
           const latest = find(roomId);
+          const signalCtx = buildCtx(latest, req, url);
+          const { role: signalRole, voter } = signalCtx;
           const kind = clean(input.kind, 32);
           if (!ALLOWED_SIGNAL_KINDS.has(kind)) throw new RequestError(400, 'Loại tín hiệu kết nối không hợp lệ.');
           if (latest.phase === 'ended' && kind !== 'broadcaster-stopped' && kind !== 'leave') {
             throw new RequestError(409, 'Sự kiện đã kết thúc.');
           }
-          if (role === 'audience') {
-            if (AUDIENCE_BLOCKED_SIGNALS.has(kind)) throw new RequestError(403, 'Khán giả không có quyền phát tín hiệu này.');
+          const guest = activeStageGuest(latest);
+          const fromGuest = matchesStageParticipant(signalCtx, guest);
+          const guestPublisher = fromGuest && STAGE_PUBLISHER_SIGNALS.has(kind);
+          if (guest && guest.peerId === voter && !fromGuest) throw new RequestError(403, 'Phiên này không có quyền dùng kết nối của khách phát biểu.');
+          if (signalRole === 'audience') {
+            if (!guestPublisher && AUDIENCE_BLOCKED_SIGNALS.has(kind)) throw new RequestError(403, 'Khán giả không có quyền phát tín hiệu này.');
             if (SEALED_PHASES.has(latest.phase)) throw new RequestError(403, 'Phòng chưa mở phát sóng cho khán giả.');
+          } else if (guest && (kind === 'broadcaster-ready' || kind === 'offer')) {
+            throw new RequestError(409, 'Khách được mời đang giữ quyền phát âm thanh và camera.');
           }
           const to = clean(input.to, 64) || 'all';
-          broadcastSignal(latest.id, { from: voter, role, to, kind, data: input.data ?? null });
+          const payload = { from: voter, role: signalRole, to, kind, data: input.data ?? null };
+          if (guestPublisher) payload.stageGuestId = guest.id;
+          broadcastSignal(latest, payload, guest, guestPublisher);
           return json(res, { ok: true }, 200, req);
         }
         if (operation === 'action' && req.method === 'POST') {

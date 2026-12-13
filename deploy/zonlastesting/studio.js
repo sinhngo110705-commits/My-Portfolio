@@ -145,6 +145,9 @@ let pendingStageAudioHint = false;
 let lastSyncedTrack = null;
 let customTrackActive = false;
 let lastLocalSfxAt = 0;
+const audioVolumeDefaults = { voiceVolume: 100, bgmVolume: 70, sfxVolume: 80 };
+const audioVolumeDrafts = new Map();
+const audioSaves = new Map();
 let meterSnapshot = {
   voiceLevel: 0,
   bgmLevel: 0,
@@ -244,15 +247,17 @@ function hypeScore() {
 
 audioEngine.subscribeMeters(next => {
   meterSnapshot = next;
-  const voiceBar = document.querySelector('#meter-voice-bar');
-  const voiceVal = document.querySelector('#meter-voice-val');
-  const bgmBar = document.querySelector('#meter-bgm-bar');
-  const bgmVal = document.querySelector('#meter-bgm-val');
+  for (const [key, level] of [['voice', next.voiceLevel], ['bgm', next.bgmLevel]]) {
+    const percent = Math.min(100, Math.max(0, Math.round(level || 0)));
+    const bar = document.getElementById(`meter-${key}-bar`);
+    const label = document.getElementById(`meter-${key}-val`);
+    if (bar) {
+      bar.style.width = `${percent}%`;
+      bar.setAttribute('aria-valuenow', String(percent));
+    }
+    if (label) label.textContent = `${percent}%`;
+  }
   const duckBadge = document.querySelector('#duck-badge');
-  if (voiceBar) voiceBar.style.width = `${Math.min(100, Math.max(0, Math.round(next.voiceLevel || 0)))}%`;
-  if (voiceVal) voiceVal.textContent = `${Math.round(next.voiceLevel || 0)}%`;
-  if (bgmBar) bgmBar.style.width = `${Math.min(100, Math.max(0, Math.round(next.bgmLevel || 0)))}%`;
-  if (bgmVal) bgmVal.textContent = `${Math.round(next.bgmLevel || 0)}%`;
   if (duckBadge) {
     duckBadge.className = `duck-badge ${next.isDucked ? 'is-ducked' : ''}`;
     duckBadge.textContent = next.isDucked ? 'Đang hạ nhạc' : 'Bình thường';
@@ -471,8 +476,8 @@ function paintShell() {
           <span>ZONLAS<span class="brand-dot">.</span></span><span class="brand-studio">Studio</span>
         </a>
         <span id="role-badge-slot" class="role-identity-badge ${badge.cls}">${icon(badge.glyph, 13)}<span>${badge.label}</span></span>
-        <div id="topbar-nav-slot"></div>
       </div>
+      <div id="topbar-nav-slot"></div>
       <div class="top-actions">
         ${role === 'host' ? `
           <details class="preview-dropdown" id="preview-dropdown">
@@ -876,6 +881,12 @@ function closeAllPeers() {
   pendingIce.clear();
 }
 
+function canPublishStageMedia() {
+  if (studioCleanedUp || !state || state.phase === 'ended') return false;
+  if (state.stageGuest) return role === 'audience' && state.canPublishStage === true;
+  return role !== 'audience';
+}
+
 function flushIceCandidates(peerId, pc) {
   const queue = pendingIce.get(peerId);
   if (!queue?.length) return;
@@ -906,11 +917,12 @@ function createBroadcasterPeer(viewerId) {
 }
 
 async function sendOfferToViewer(viewerId) {
-  if (!localMediaStream) return;
+  if (!localMediaStream || !canPublishStageMedia()) return;
   try {
     const pc = createBroadcasterPeer(viewerId);
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    if (peerConnections.get(viewerId) !== pc || !canPublishStageMedia()) return;
     sendSignal(viewerId, 'offer', { sdp: pc.localDescription.sdp, type: pc.localDescription.type, mode: localMediaMode });
   } catch { }
 }
@@ -918,6 +930,7 @@ async function sendOfferToViewer(viewerId) {
 async function handleSignal(msg) {
   if (studioCleanedUp || state?.phase === 'ended' || !msg || !msg.from || msg.from === voter) return;
   const { from, kind, data } = msg;
+  if (['broadcaster-ready', 'offer'].includes(kind) && (msg.stageGuestId ?? null) !== (state?.stageGuest?.id ?? null)) return;
 
   if (kind === 'broadcaster-ready') {
     if (!localMediaStream) {
@@ -1016,14 +1029,14 @@ async function handleSignal(msg) {
 }
 
 async function startLocalBroadcast(mode) {
-  if (studioCleanedUp || role === 'audience' || state?.phase === 'ended') return;
+  if (!canPublishStageMedia() || (role === 'audience' && mode !== 'camera')) return;
   if (!navigator.mediaDevices) {
     announce('Trình duyệt chưa hỗ trợ camera/micro trên kết nối này (cần mở qua HTTPS hoặc localhost).');
     return;
   }
   const permissionRequest = Symbol();
   pendingBroadcast = permissionRequest;
-  const canPublish = () => pendingBroadcast === permissionRequest && !studioCleanedUp && role !== 'audience' && state?.phase !== 'ended';
+  const canPublish = () => pendingBroadcast === permissionRequest && canPublishStageMedia();
   let media = null;
   try {
     if (mode === 'screen') {
@@ -1150,8 +1163,9 @@ function toggleLocalCam() {
 function toggleRemoteMute() {
   remoteMuted = !remoteMuted;
   for (const mediaEl of document.querySelectorAll('video.rtc-video, audio.rtc-audio')) {
-    mediaEl.muted = remoteMuted || (localMediaStream && mediaEl.srcObject === localMediaStream);
-    if (!remoteMuted && mediaEl.srcObject && !localMediaStream) mediaEl.play().catch(() => { });
+    const isLocal = Boolean(localMediaStream && mediaEl.srcObject === localMediaStream);
+    const audible = applyRemotePlaybackLevel(mediaEl, isLocal);
+    if (audible && mediaEl.srcObject && !localMediaStream) mediaEl.play().catch(() => { });
   }
   syncVideoCall();
   mount('control-strip', stageControls());
@@ -1164,7 +1178,7 @@ async function toggleUnifiedAudienceAudio() {
     stageAudioUnlocked = false;
     audioEngine.stopTrack();
     for (const mediaEl of document.querySelectorAll('video.rtc-video, audio.rtc-audio')) {
-      mediaEl.muted = true;
+      applyRemotePlaybackLevel(mediaEl, Boolean(localMediaStream && mediaEl.srcObject === localMediaStream));
     }
     syncVideoCall();
     mount('control-strip', stageControls());
@@ -1175,8 +1189,8 @@ async function toggleUnifiedAudienceAudio() {
   stageAudioUnlocked = true;
   pendingStageAudioHint = false;
   for (const mediaEl of document.querySelectorAll('video.rtc-video, audio.rtc-audio')) {
-    mediaEl.muted = false;
-    if (mediaEl.srcObject) mediaEl.play().catch(() => { });
+    const isLocal = Boolean(localMediaStream && mediaEl.srcObject === localMediaStream);
+    if (applyRemotePlaybackLevel(mediaEl, isLocal) && mediaEl.srcObject) mediaEl.play().catch(() => { });
   }
   syncVideoCall();
   mount('control-strip', stageControls());
@@ -1195,6 +1209,21 @@ async function toggleUnifiedAudienceAudio() {
       audioEngine.playTrack(state.audio.track);
     }
   }
+}
+
+function remotePlaybackVolume() {
+  const value = state?.audio?.voiceVolume;
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) / 100 : 1;
+}
+
+function applyRemotePlaybackLevel(mediaEl, isLocal) {
+  const volume = remotePlaybackVolume();
+  if (!isLocal && mediaEl.volume !== volume) {
+    try { mediaEl.volume = volume; } catch { /* Some mobile browsers control playback level at system level. */ }
+  }
+  const muted = isLocal || remoteMuted || volume === 0;
+  if (mediaEl.muted !== muted) mediaEl.muted = muted;
+  return !muted;
 }
 
 function syncVideoCall() {
@@ -1226,8 +1255,7 @@ function syncVideoCall() {
   if (persistentAudio) {
     if (shouldUseAudioElement) {
       if (persistentAudio.srcObject !== activeStream) persistentAudio.srcObject = activeStream;
-      if (persistentAudio.muted !== remoteMuted) persistentAudio.muted = remoteMuted;
-      if (!remoteMuted) persistentAudio.play().catch(() => { });
+      if (applyRemotePlaybackLevel(persistentAudio, false)) persistentAudio.play().catch(() => { });
     } else if (persistentAudio.srcObject) {
       persistentAudio.srcObject = null;
     }
@@ -1235,7 +1263,7 @@ function syncVideoCall() {
 
   if (!showPane) return;
 
-  const speakerLabel = state.speaker || 'Diễn giả chính';
+  const speakerLabel = state.stageGuest?.name || state.speaker || 'Diễn giả chính';
 
   if (activeStream && hasVideo) {
     delete videoPane.dataset.cardHtml;
@@ -1246,7 +1274,6 @@ function syncVideoCall() {
         <video class="rtc-video" autoplay playsinline></video>
         <div class="rtc-overlay-bar">
           <span class="rtc-live-badge"><i></i><span id="rtc-mode-label"></span></span>
-          <span id="rtc-overlay-action"></span>
         </div>
         <div class="rtc-bottom-bar">
           <span class="rtc-name-tag" id="rtc-speaker-tag"></span>
@@ -1256,33 +1283,35 @@ function syncVideoCall() {
       videoEl = wrap.querySelector('video.rtc-video');
     }
     if (videoEl.srcObject !== activeStream) videoEl.srcObject = activeStream;
-    const desiredMuted = isLocal ? true : remoteMuted;
-    if (videoEl.muted !== desiredMuted) videoEl.muted = desiredMuted;
+    applyRemotePlaybackLevel(videoEl, isLocal);
     const isScreen = isLocal ? localMediaMode === 'screen' : remoteBroadcasterMode === 'screen';
     videoEl.classList.toggle('is-screen', isScreen);
     videoEl.play().catch(() => { });
 
     const modeLabel = wrap.querySelector('#rtc-mode-label');
-    const actionSlot = wrap.querySelector('#rtc-overlay-action');
     const speakerTag = wrap.querySelector('#rtc-speaker-tag');
     if (modeLabel) {
-      modeLabel.textContent = speakerPreview ? 'Chỉ xem trước' : (isScreen ? 'Đang chia sẻ màn hình' : 'Đang phát trực tiếp');
-      modeLabel.title = speakerPreview ? 'Ban tổ chức đang để bố cục chỉ hiển thị slide cho khán giả.' : '';
+      modeLabel.textContent = speakerPreview ? 'Chỉ xem trước' : (isScreen ? 'Chia sẻ màn hình' : 'Trực tiếp');
+      modeLabel.title = speakerPreview
+        ? 'Ban tổ chức đang để bố cục chỉ hiển thị slide cho khán giả.'
+        : (isScreen ? 'Đang chia sẻ màn hình' : 'Đang phát trực tiếp');
     }
-    if (speakerTag) speakerTag.textContent = speakerLabel;
-    if (actionSlot) {
-      actionSlot.innerHTML = (!isLocal && role === 'audience' && remoteMuted && hasAudio)
-        ? button('Đang tắt tiếng · Bật ngay', 'volumeOff', 'data-command="unified-audio-toggle"', 'primary sm')
-        : '';
+    if (speakerTag) {
+      speakerTag.textContent = speakerLabel;
+      speakerTag.title = speakerLabel;
     }
     return;
   }
 
   if (activeStream && hasAudio) {
+    const message = isLocal ? 'Đang phát âm thanh trực tiếp qua micro.'
+      : remotePlaybackVolume() === 0 ? 'Ban tổ chức đã đặt âm lượng luồng phát về 0%.'
+        : remoteMuted ? 'Diễn giả đang nói trực tiếp — bấm "Bật âm thanh" bên dưới để nghe.'
+          : 'Đang phát âm thanh trực tiếp từ diễn giả.';
     const audioCardHtml = `<div class="stage-placeholder">
       <span class="audio-wave-ring">${icon('mic', 24)}</span>
       <h2>${esc(speakerLabel)}</h2>
-      <p>${isLocal ? 'Đang phát âm thanh trực tiếp qua micro.' : (remoteMuted ? 'Diễn giả đang nói trực tiếp — bấm "Bật âm thanh" bên dưới để nghe.' : 'Đang phát âm thanh trực tiếp từ diễn giả.')}</p>
+      <p>${message}</p>
     </div>`;
     if (videoPane.dataset.cardHtml !== audioCardHtml) {
       videoPane.dataset.cardHtml = audioCardHtml;
@@ -1441,6 +1470,12 @@ function stageControls() {
   const canFlip = role === state.driver && !isEnded;
   const canCaption = (role === 'host' || role === 'speaker') && interactive;
   const hasRemoteAudio = remoteMediaStream?.getAudioTracks().some(track => track.readyState === 'live');
+  const rtcDisabled = isEnded ? 'disabled aria-disabled="true"' : '';
+  const cameraMicControls = !localMediaStream
+    ? button('Bật Cam / Mic', 'video', `data-command="rtc-camera" ${rtcDisabled}`, state.canPublishStage ? 'primary' : 'outline')
+    : `${localMediaStream.getAudioTracks().length ? button(micEnabled ? 'Mic Bật' : 'Bật Mic', micEnabled ? 'mic' : 'micOff', `data-command="rtc-toggle-mic" ${rtcDisabled}`, micEnabled ? 'active-pill' : 'outline') : ''}
+       ${localMediaStream.getVideoTracks().length ? button(camEnabled ? 'Cam Bật' : 'Bật Cam', camEnabled ? 'video' : 'videoOff', `data-command="rtc-toggle-cam" ${rtcDisabled}`, camEnabled ? 'active-pill' : 'outline') : ''}
+       ${button('Dừng phát', 'stop', `data-command="rtc-stop" ${rtcDisabled}`, 'danger')}`;
 
   if (role === 'audience') {
     const isSoundOn = !remoteMuted && stageAudioUnlocked;
@@ -1455,11 +1490,12 @@ function stageControls() {
       </div>
       <div class="stage-control-cluster stage-dock-tools">
         ${button(isSoundOn ? 'Tắt âm thanh' : 'Bật âm thanh', isSoundOn ? 'volume' : 'volumeOff', `data-command="unified-audio-toggle" aria-pressed="${isSoundOn}"`, !isSoundOn && hasAudioSource ? 'primary' : (isSoundOn ? 'active-pill' : 'outline'))}
+        ${interactive && state.canPublishStage ? cameraMicControls : ''}
         ${button('Phụ đề', 'captions', `data-command="toggle-cc" aria-pressed="${captionsVisible ? 'true' : 'false'}"`, captionsVisible ? 'active-pill' : 'outline')}
         <span class="caption-lang-pills" role="group" aria-label="Ngôn ngữ phụ đề">
           ${[['vi', 'VI'], ['en', 'EN'], ['both', 'VI+EN']].map(([m, l]) => `<button type="button" class="btn ${captionLangMode === m ? 'active-pill' : 'quiet'} sm" data-caption-lang="${m}" aria-pressed="${captionLangMode === m}">${l}</button>`).join('')}
         </span>
-        ${interactive ? button(state.myHandRaised ? 'Hạ tay' : 'Giơ tay', 'hand', `data-command="raise-hand" aria-pressed="${state.myHandRaised ? 'true' : 'false'}"`, `btn-raise-hand ${state.myHandRaised ? 'active-pill is-raised' : 'outline'}`) : ''}
+        ${interactive && !state.canPublishStage ? button(state.myHandRaised ? 'Hạ tay' : 'Giơ tay', 'hand', `data-command="raise-hand" title="Xin phát biểu và bật camera hoặc micro" aria-pressed="${state.myHandRaised ? 'true' : 'false'}"`, `btn-raise-hand ${state.myHandRaised ? 'active-pill is-raised' : 'outline'}`) : ''}
       </div>
       ${reactBar ? `<div class="stage-control-cluster">${reactBar}</div>` : ''}
     </div>`;
@@ -1472,13 +1508,10 @@ function stageControls() {
     ? `<span class="driver-pill ${canFlip ? 'is-mine' : ''}">${canFlip ? 'Bạn đang giữ quyền slide' : 'BTC đang giữ quyền slide'}</span>`
     : `<span class="driver-pill ${canFlip ? 'is-mine' : ''}" title="${esc(driverTitle)}">${canFlip ? 'Slide: BTC' : `Slide: ${esc(roleNames[state.driver] || 'Diễn giả')}`}</span>`;
 
-  const rtcDisabled = isEnded ? 'disabled aria-disabled="true"' : '';
-  const rtcControls = !localMediaStream
-    ? `${button('Bật Cam / Mic', 'video', `data-command="rtc-camera" ${rtcDisabled}`, 'outline')}
-       ${button('Chia sẻ màn hình', 'screenShare', `data-command="rtc-screen" ${rtcDisabled}`, 'outline')}`
-    : `${button(micEnabled ? 'Mic Bật' : 'Bật Mic', micEnabled ? 'mic' : 'micOff', `data-command="rtc-toggle-mic" ${rtcDisabled}`, micEnabled ? 'active-pill' : 'outline')}
-       ${localMediaStream.getVideoTracks().length ? button(camEnabled ? 'Cam Bật' : 'Bật Cam', camEnabled ? 'video' : 'videoOff', `data-command="rtc-toggle-cam" ${rtcDisabled}`, camEnabled ? 'active-pill' : 'outline') : ''}
-       ${button('Dừng phát', 'stop', `data-command="rtc-stop" ${rtcDisabled}`, 'danger')}`;
+  const rtcControls = state.stageGuest
+    ? `<span class="driver-pill" title="Khách đang được giữ lượt phát biểu">${esc(state.stageGuest.name)}</span>
+       ${role === 'host' ? button('Thu hồi cam / mic', 'stop', 'data-action="stage-guest-revoke"', 'outline') : ''}`
+    : `${cameraMicControls}${!localMediaStream ? button('Chia sẻ màn hình', 'screenShare', `data-command="rtc-screen" ${rtcDisabled}`, 'outline') : ''}`;
 
   const captionControl = isEnded
     ? button('Phụ đề', 'captions', 'disabled aria-disabled="true"', 'outline')
@@ -1499,28 +1532,8 @@ function stageControls() {
       </details>`;
 
   const audioDockControl = role === 'host'
-    ? (isEnded
-      ? button('Nhạc nền', 'volume', 'disabled aria-disabled="true"', 'outline')
-      : (() => {
-          const audio = state.audio || { track: null, autoDucking: true };
-          const trackLabels = { opening: 'Đón khách', lounge: 'Nhẹ nhàng', outro: 'Vinh danh' };
-          const activeName = audio.track ? trackLabels[audio.track] : '';
-          const tBtn = (id, lbl) => button(lbl, id ? 'play' : 'stop', `data-audio-track="${id || ''}"`, id && (audio.track || null) === id ? 'active-pill' : 'outline');
-          return `<details class="caption-menu" id="audio-dock-menu">
-            <summary class="btn ${activeName ? 'active-pill' : 'outline'}" aria-expanded="false">${icon('volume', 14)}<span>${activeName ? `Nhạc · ${activeName}` : 'Nhạc nền ▾'}</span></summary>
-            <div class="caption-menu-pop">
-              ${tBtn('opening', 'Đón khách')}
-              ${tBtn('lounge', 'Nhẹ nhàng')}
-              ${tBtn('outro', 'Vinh danh')}
-              ${tBtn(null, 'Tắt nhạc nền')}
-              <label class="checkbox" style="padding:4px 6px;border-top:1px solid var(--line);margin-top:2px;">
-                <input type="checkbox" data-command="toggle-auto-duck" ${audio.autoDucking !== false ? 'checked' : ''}>
-                <span>Tự hạ nhạc khi nói</span>
-              </label>
-              ${button('Đóng', 'x', 'data-command="close-dock-menus"', 'outline caption-menu-close')}
-            </div>
-          </details>`;
-        })())
+    ? button('Âm thanh', 'volume', `data-command="open-audio-mixer" aria-haspopup="dialog" ${rtcDisabled}`,
+      !isEnded && state.audio?.track ? 'active-pill' : 'outline')
     : '';
 
   const remoteListenBtn = !localMediaStream && hasRemoteAudio && !isEnded
@@ -1542,6 +1555,7 @@ function stageControls() {
       ${captionControl}
       ${audioDockControl}
       ${remoteListenBtn}
+      ${role === 'host' && state.raisedHands?.length ? button(`Giơ tay (${state.raisedHands.length})`, 'hand', 'data-command="show-raised-hands"', 'outline') : ''}
     </div>
   </div>`;
 }
@@ -1857,36 +1871,64 @@ function chatPanel(embedded = false) {
   return embedded ? inner : `<div class="panel-body">${inner}</div>`;
 }
 
-function audioDisclosureMarkup() {
-  const audio = state.audio || { track: null, autoDucking: true, bgmVolume: 70, sfxVolume: 80, muted: false };
-  const trackBtn = (id, label) => button(label, id ? 'play' : 'stop', `data-audio-track="${id || ''}"`, id && (audio.track || null) === id ? 'active-pill' : 'outline');
-  const activeTrackLabel = audio.track === 'opening' ? 'Đón khách' : audio.track === 'lounge' ? 'Nhẹ nhàng' : audio.track === 'outro' ? 'Vinh danh' : 'Đang tắt';
+function openAudioMixer() {
+  if (!state || role !== 'host' || state.phase === 'ended') return;
+  const audio = state.audio || {};
+  const selectedTrack = audio.track || '';
+  const muted = Boolean(audio.muted);
+  const voiceLevel = Math.min(100, Math.max(0, Math.round(meterSnapshot.voiceLevel || 0)));
+  const bgmLevel = Math.min(100, Math.max(0, Math.round(meterSnapshot.bgmLevel || 0)));
+  const trackBtn = (id, label) => button(label, id ? 'play' : 'stop',
+    `data-audio-track="${id}" aria-pressed="${selectedTrack === id}"`, selectedTrack === id ? 'active-pill' : 'outline');
+  const levels = [
+    ['voiceVolume', 'voice-vol-label', 'Âm lượng giọng nói', audio.voiceVolume ?? 100],
+    ['bgmVolume', 'bgm-vol-label', 'Âm lượng nhạc nền', audio.bgmVolume ?? 70],
+    ['sfxVolume', 'sfx-vol-label', 'Âm lượng hiệu ứng', audio.sfxVolume ?? 80]
+  ];
 
-  return `<details class="disclosure-box">
-    <summary aria-expanded="false"><span>${icon('volume', 13)} Nhạc nền &amp; Hiệu ứng (${activeTrackLabel})</span></summary>
-    <div class="disclosure-body">
+  openDialog('Âm thanh sân khấu', `<div id="audio-mixer" class="audio-mixer">
+    <div class="vu-card">
+      <div class="vu-head"><span>Mức tín hiệu</span><span id="duck-badge" class="duck-badge ${meterSnapshot.isDucked ? 'is-ducked' : ''}">${meterSnapshot.isDucked ? 'Đang hạ nhạc' : 'Bình thường'}</span></div>
+      <div class="vu-row">
+        <span id="meter-voice-label">Giọng nói</span>
+        <div class="vu-track"><div class="vu-fill voice" id="meter-voice-bar" role="meter" aria-labelledby="meter-voice-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${voiceLevel}" style="width:${voiceLevel}%"></div></div>
+        <span id="meter-voice-val" aria-hidden="true">${voiceLevel}%</span>
+      </div>
+      <div class="vu-row">
+        <span id="meter-bgm-label">Nhạc nền</span>
+        <div class="vu-track"><div class="vu-fill bgm" id="meter-bgm-bar" role="meter" aria-labelledby="meter-bgm-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${bgmLevel}" style="width:${bgmLevel}%"></div></div>
+        <span id="meter-bgm-val" aria-hidden="true">${bgmLevel}%</span>
+      </div>
+    </div>
+    <div class="soundboard-section">
+      ${levels.map(([key, valueId, label, value]) => `<label class="slider-row">
+        <span class="audio-mixer-slider-label"><span id="audio-${key}-label">${label}</span><strong id="${valueId}" aria-hidden="true">${value}%</strong></span>
+        <input type="range" min="0" max="100" value="${value}" data-audio-vol="${key}" aria-labelledby="audio-${key}-label"${key === 'voiceVolume' ? ' aria-describedby="audio-voice-scope"' : ''}>
+        ${key === 'voiceVolume' ? '<small id="audio-voice-scope">Chỉnh tiếng mic hoặc tiếng chia sẻ màn hình phía người xem.</small>' : ''}
+      </label>`).join('')}
+    </div>
+    <div class="soundboard-section">
+      <h3 class="soundboard-label">Nhạc nền</h3>
       <div class="sound-grid">
         ${trackBtn('opening', 'Đón khách')}
         ${trackBtn('lounge', 'Nhẹ nhàng')}
         ${trackBtn('outro', 'Vinh danh')}
-        ${trackBtn(null, 'Tắt nhạc')}
+        ${trackBtn('', 'Tắt nhạc nền')}
       </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <label class="checkbox"><input type="checkbox" id="auto-duck-toggle" data-command="toggle-auto-duck" ${audio.autoDucking !== false ? 'checked' : ''}> Tự hạ nhạc khi nói</label>
-        <span id="duck-badge" class="duck-badge ${meterSnapshot.isDucked ? 'is-ducked' : ''}">${meterSnapshot.isDucked ? 'Đang hạ nhạc' : 'Bình thường'}</span>
-      </div>
+      <label class="checkbox"><input type="checkbox" id="auto-duck-toggle" data-command="toggle-auto-duck" ${audio.autoDucking !== false ? 'checked' : ''}> Tự hạ nhạc khi nói</label>
+    </div>
+    <div class="soundboard-section">
+      <h3 class="soundboard-label">Hiệu ứng</h3>
       <div class="sfx-grid">
         <button type="button" class="btn outline" data-audio-sfx="applause">${icon('thumbsUp', 13)}<span>Vỗ tay</span></button>
         <button type="button" class="btn outline" data-audio-sfx="chime">${icon('bell', 13)}<span>Chuyển phiên</span></button>
         <button type="button" class="btn outline" data-audio-sfx="fanfare">${icon('award', 13)}<span>Chúc mừng</span></button>
       </div>
-      <label class="slider-row"><div><span>Âm lượng nhạc nền</span><strong id="bgm-vol-label">${audio.bgmVolume ?? 70}%</strong></div>
-        <input type="range" min="0" max="100" value="${audio.bgmVolume ?? 70}" data-audio-vol="bgmVolume"></label>
-      <label class="slider-row"><div><span>Âm lượng hiệu ứng</span><strong id="sfx-vol-label">${audio.sfxVolume ?? 80}%</strong></div>
-        <input type="range" min="0" max="100" value="${audio.sfxVolume ?? 80}" data-audio-vol="sfxVolume"></label>
-      ${button(audio.muted ? 'Đang tắt tiếng (Bấm để bật)' : 'Tắt tiếng tất cả', audio.muted ? 'volumeOff' : 'volume', 'data-command="toggle-audio-mute"', audio.muted ? 'danger sm' : 'outline sm')}
+      ${button(muted ? 'Bật tiếng nhạc và hiệu ứng' : 'Tắt tiếng nhạc và hiệu ứng', muted ? 'volumeOff' : 'volume',
+        `data-command="toggle-audio-mute" aria-pressed="${muted}"`, muted ? 'danger sm' : 'outline sm')}
     </div>
-  </details>`;
+    <p id="audio-mixer-status" class="interaction-note" role="status" hidden></p>
+  </div>`);
 }
 
 function backstagePanel() {
@@ -1942,7 +1984,7 @@ function backstagePanel() {
           <button type="submit" class="btn primary">${icon('send', 14)}<span>Gửi hậu trường</span></button>
         </form>`}
 
-    ${role === 'host' && !isEnded ? audioDisclosureMarkup() : ''}
+    ${role === 'host' && !isEnded ? button('Âm thanh sân khấu', 'volume', 'data-command="open-audio-mixer" aria-haspopup="dialog"', 'outline sm') : ''}
   </div>`;
 }
 
@@ -2192,12 +2234,13 @@ function hostInteractPanel() {
         </label>
       </div>
       ${renderQuestionItems()}
-      ${hands.length ? `<details class="disclosure-box">
+      ${hands.length ? `<details class="disclosure-box" id="stage-hand-requests" open>
         <summary><span>${icon('hand', 13)} Đang giơ tay (${hands.length})</span></summary>
         <div class="disclosure-body">
           <div class="hand-list">
             ${hands.map(h => `<div class="hand-row">
               <strong>${esc(h.name)}</strong>
+              ${h.canInviteStage ? button('Mời bật cam / mic', 'mic', `data-stage-invite="${esc(h.id)}"`, 'primary sm') : ''}
               ${button('Hạ tay', 'check', `data-hand-lower="${esc(h.id)}"`, 'outline sm')}
             </div>`).join('')}
           </div>
@@ -3465,7 +3508,59 @@ function render() {
   updateClock();
 }
 
+async function saveAudioSetting(key, value) {
+  const pending = (audioSaves.get(key) || Promise.resolve()).then(() => {
+    if (studioCleanedUp || role !== 'host' || state?.phase === 'ended') return null;
+    return act('audio-state', { [key]: value });
+  });
+  audioSaves.set(key, pending);
+  const result = await pending;
+  if (audioSaves.get(key) === pending) {
+    audioSaves.delete(key);
+    const status = dialog.open && dialog.querySelector('#audio-mixer-status');
+    if (status) {
+      status.hidden = Boolean(result);
+      status.textContent = result ? '' : 'Chưa lưu được cài đặt. Vui lòng thử lại.';
+    }
+  }
+  return result;
+}
+
+function syncAudioMixer(audio) {
+  const mixer = dialog.open && dialog.querySelector('#audio-mixer');
+  if (!mixer) return;
+  if (role !== 'host' || state?.phase === 'ended') {
+    dialog.close();
+    return;
+  }
+  for (const input of mixer.querySelectorAll('[data-audio-vol]')) {
+    const key = input.dataset.audioVol;
+    const value = audioVolumeDrafts.get(key)?.value ?? audio[key] ?? audioVolumeDefaults[key];
+    if (input.value !== String(value)) input.value = String(value);
+    const label = document.getElementById(`${key.replace('Volume', '')}-vol-label`);
+    if (label) label.textContent = `${value}%`;
+  }
+  for (const button of mixer.querySelectorAll('[data-audio-track]')) {
+    const selected = (button.dataset.audioTrack || null) === (audio.track || null);
+    button.classList.toggle('active-pill', selected);
+    button.classList.toggle('outline', !selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  const duck = mixer.querySelector('#auto-duck-toggle');
+  if (duck) duck.checked = audio.autoDucking !== false;
+  const mute = mixer.querySelector('[data-command="toggle-audio-mute"]');
+  if (mute) {
+    const muted = Boolean(audio.muted);
+    mute.classList.toggle('danger', muted);
+    mute.classList.toggle('outline', !muted);
+    mute.setAttribute('aria-pressed', String(muted));
+    const text = mute.querySelector('span');
+    if (text) text.textContent = muted ? 'Bật tiếng nhạc và hiệu ứng' : 'Tắt tiếng nhạc và hiệu ứng';
+  }
+}
+
 function syncAudioFromState(next) {
+  syncAudioMixer(next?.audio || {});
   if ((role === 'audience' && next?.phase !== 'live') || next?.phase === 'ended') {
     audioEngine.stopTrack();
     lastSyncedTrack = null;
@@ -3475,8 +3570,8 @@ function syncAudioFromState(next) {
   if (!audio) return;
   audioEngine.setAutoDucking(audio.autoDucking !== false);
   audioEngine.setVolumes({
-    bgmVolume: audio.bgmVolume ?? 70,
-    sfxVolume: audio.sfxVolume ?? 80,
+    bgmVolume: audioVolumeDrafts.get('bgmVolume')?.value ?? audio.bgmVolume ?? audioVolumeDefaults.bgmVolume,
+    sfxVolume: audioVolumeDrafts.get('sfxVolume')?.value ?? audio.sfxVolume ?? audioVolumeDefaults.sfxVolume,
     muted: Boolean(audio.muted)
   });
   const nextTrack = audio.track || null;
@@ -3511,6 +3606,9 @@ function syncRoleFromSnapshot(next) {
 function accept(next) {
   if (!next || (state && typeof next.version === 'number' && next.version < state.version)) return;
   const prevPhase = state?.phase;
+  const stageGuestChanged = (state?.stageGuest?.id ?? null) !== (next.stageGuest?.id ?? null)
+    || (Boolean(state?.canPublishStage) && !next.canPublishStage);
+  const invitedToStage = next.canPublishStage && !state?.canPublishStage;
   const prevCaptionId = state?.caption?.id;
   const prevMsgs = state?.messages?.length || 0;
   const prevQs = state?.questions?.length || 0;
@@ -3527,13 +3625,13 @@ function accept(next) {
       try { recognition?.stop(); } catch { }
       recognition = null;
     }
-    if (localMediaStream || pendingBroadcast || remoteMediaStream || remoteBroadcasterId || peerConnections.size || pendingIce.size) {
-      stopLocalBroadcast(true);
-      remoteMediaStream = null;
-      remoteBroadcasterId = null;
-      remoteBroadcasterMode = null;
-      for (const mediaEl of document.querySelectorAll('video.rtc-video, audio.rtc-audio')) mediaEl.srcObject = null;
-    }
+  }
+  if ((next.phase === 'ended' || stageGuestChanged) && (localMediaStream || pendingBroadcast || remoteMediaStream || remoteBroadcasterId || peerConnections.size || pendingIce.size)) {
+    stopLocalBroadcast(true);
+    remoteMediaStream = null;
+    remoteBroadcasterId = null;
+    remoteBroadcasterMode = null;
+    for (const mediaEl of document.querySelectorAll('video.rtc-video, audio.rtc-audio')) mediaEl.srcObject = null;
   }
   const newFinalCaption = next.caption?.final && next.caption.id !== prevCaptionId;
   if (next.phase !== prevPhase || (prevCaptionId && !next.caption) ||
@@ -3542,6 +3640,7 @@ function accept(next) {
   }
   syncAudioFromState(next);
   render();
+  if (invitedToStage) announce('Bạn được mời phát biểu. Bấm Bật Cam / Mic khi đã sẵn sàng.');
 
   // If audience just transitioned from Waiting Lobby into Live, announce presence to WebRTC broadcaster
   if (role === 'audience' && prevPhase && prevPhase !== 'live' && next.phase === 'live' && online) {
@@ -4403,6 +4502,13 @@ async function command(name) {
     }
     return;
   }
+  if (name === 'show-raised-hands' && role === 'host') {
+    panel = 'interact';
+    interactSubTab = 'qa';
+    render();
+    document.querySelector('#stage-hand-requests > summary')?.focus();
+    return;
+  }
 
   if (name === 'agenda-add') {
     ensureAgendaDraft();
@@ -4492,9 +4598,14 @@ async function command(name) {
     return;
   }
 
+  if (name === 'open-audio-mixer') {
+    openAudioMixer();
+    syncAudioMixer(state.audio || {});
+    if (dialog.open && dialog.querySelector('#audio-mixer') && audioEngine.ctx?.state !== 'running') audioEngine.unlock();
+    return;
+  }
   if (name === 'toggle-audio-mute') {
-    const audio = state.audio || {};
-    await act('audio-state', { ...audio, muted: !audio.muted });
+    await saveAudioSetting('muted', !state.audio?.muted);
     return;
   }
   if (name === 'unlock-stage-audio') {
@@ -4573,12 +4684,10 @@ async function command(name) {
     return;
   }
   if (name === 'close-dock-menus') {
-    for (const id of ['caption-menu', 'audio-dock-menu']) {
-      const det = document.getElementById(id);
-      if (det?.open) {
-        det.removeAttribute('open');
-        det.querySelector(':scope > summary')?.focus();
-      }
+    const menu = document.getElementById('caption-menu');
+    if (menu?.open) {
+      menu.removeAttribute('open');
+      menu.querySelector(':scope > summary')?.focus();
     }
     return;
   }
@@ -4644,8 +4753,6 @@ document.addEventListener('click', async event => {
   if (previewDrop?.open && !event.target.closest('#preview-dropdown')) previewDrop.removeAttribute('open');
   const capMenu = document.querySelector('#caption-menu');
   if (capMenu?.open && !event.target.closest('#caption-menu')) capMenu.removeAttribute('open');
-  const audioMenu = document.querySelector('#audio-dock-menu');
-  if (audioMenu?.open && !event.target.closest('#audio-dock-menu')) audioMenu.removeAttribute('open');
 
   const target = event.target.closest('button, [data-command], [data-view]');
   if (!target || target.disabled) return;
@@ -4944,6 +5051,12 @@ document.addEventListener('click', async event => {
   if (data.qanswer) await act('question-answer', { questionId: data.qanswer });
   if (data.qdismiss) await act('question-dismiss', { questionId: data.qdismiss });
   if (data.handLower) await act('hand-lower', { handId: data.handLower });
+  if (data.stageInvite) {
+    if (await act('stage-guest-grant', { handId: data.stageInvite })) {
+      announce('Đã mời khách phát biểu. Họ có thể tự bật camera và micro.');
+    }
+    return;
+  }
   if (data.pollLaunch) {
     if (state?.poll?.open) {
       const targetPoll = (state.pollQueue || []).find(p => p.id === data.pollLaunch);
@@ -5043,11 +5156,8 @@ document.addEventListener('click', async event => {
     const track = data.audioTrack || null;
     customTrackActive = false;
     stageAudioUnlocked = true;
-    lastSyncedTrack = track;
     audioEngine.unlock();
-    if (track) audioEngine.playTrack(track);
-    else audioEngine.stopTrack();
-    await act('audio-state', { ...(state.audio || {}), track });
+    await saveAudioSetting('track', track);
   }
   if (data.audioSfx) {
     stageAudioUnlocked = true;
@@ -5159,17 +5269,12 @@ document.addEventListener('input', event => {
       if (prev) prev.innerHTML = renderMarkdownPreview(target.value);
     }
   }
-  if (target.dataset.audioVol) {
+  if (Object.hasOwn(audioVolumeDefaults, target.dataset.audioVol)) {
     const keyName = target.dataset.audioVol;
-    const val = Number(target.value);
-    const labelEl = document.querySelector(keyName === 'bgmVolume' ? '#bgm-vol-label' : '#sfx-vol-label');
-    if (labelEl) labelEl.textContent = `${val}%`;
-    const nextAudio = { ...(state?.audio || {}), [keyName]: val };
-    audioEngine.setVolumes({
-      bgmVolume: nextAudio.bgmVolume ?? 70,
-      sfxVolume: nextAudio.sfxVolume ?? 80,
-      muted: Boolean(nextAudio.muted)
-    });
+    const value = Number(target.value);
+    audioVolumeDrafts.set(keyName, { value });
+    if (keyName !== 'voiceVolume') audioEngine.setVolumes({ [keyName]: value });
+    syncAudioMixer(state.audio || {});
   }
   if (target.dataset.regProp) {
     ensureRegDraft();
@@ -5256,14 +5361,21 @@ document.addEventListener('change', async event => {
     await act('qa-moderation-toggle', { value: target.checked });
     return;
   }
-  if (target.dataset.audioVol) {
+  if (Object.hasOwn(audioVolumeDefaults, target.dataset.audioVol)) {
     const keyName = target.dataset.audioVol;
-    await act('audio-state', { ...(state.audio || {}), [keyName]: Number(target.value) });
+    const edit = { value: Number(target.value), saving: true };
+    audioVolumeDrafts.set(keyName, edit);
+    if (keyName !== 'voiceVolume') audioEngine.setVolumes({ [keyName]: edit.value });
+    await saveAudioSetting(keyName, edit.value);
+    if (audioVolumeDrafts.get(keyName) === edit) {
+      audioVolumeDrafts.delete(keyName);
+      syncAudioFromState(state);
+    }
     return;
   }
   if (target.dataset.command === 'toggle-auto-duck') {
     audioEngine.setAutoDucking(target.checked);
-    await act('audio-state', { ...(state.audio || {}), autoDucking: target.checked });
+    if (!await saveAudioSetting('autoDucking', target.checked)) syncAudioFromState(state);
     return;
   }
   if ('regPolicy' in target.dataset) {
@@ -5565,9 +5677,20 @@ document.addEventListener('toggle', event => {
   if (sum) sum.setAttribute('aria-expanded', det.open ? 'true' : 'false');
 }, true);
 
+dialog.addEventListener('close', () => {
+  let unsaved = false;
+  for (const [key, edit] of audioVolumeDrafts) {
+    if (!edit.saving) {
+      audioVolumeDrafts.delete(key);
+      unsaved = true;
+    }
+  }
+  if (unsaved) syncAudioFromState(state);
+});
+
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
-    for (const id of ['preview-dropdown', 'caption-menu', 'audio-dock-menu']) {
+    for (const id of ['preview-dropdown', 'caption-menu']) {
       const det = document.getElementById(id);
       if (det?.open) {
         event.preventDefault();
